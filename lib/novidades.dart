@@ -1,0 +1,62 @@
+/// Versão do app e o que mudou em cada uma ("O que há de novo").
+library;
+
+import 'package:flutter/material.dart';
+
+import 'db.dart';
+
+/// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
+const versaoApp = '2.6.0';
+
+const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.6.0', '05/12/2026', [
+    'Versão para computador (Linux e Windows), com os mesmos dados do tablet pelo backup.',
+    'Backup e restauração de todos os dados em Configurações → Backup.',
+    'Botão para limpar as designações da semana, ao lado da designação automática.',
+    'Aviso na semana de quem está ficando para trás: todos do grupo já tiveram parte depois dela e alguém já repetiu.',
+    'Estatísticas: no fim do ranking aparecem, em vermelho com (0), os aptos que ainda não fizeram a designação.',
+    'Novas diretrizes: ciclo e balanceamento de partes para anciãos e para servos, e família no ministério.',
+    '"O que você diria?": parte para o presidente ou outro ancião ou servo qualificado.',
+    'Importação do PDF da reunião corrigida quando um cântico tem "Oração" no título.',
+    'Este quadro de novidades, com o número da versão.',
+  ]),
+];
+
+/// Mostra as novidades de todas as versões, a mais nova primeiro.
+Future<void> mostrarNovidades(BuildContext context) => showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final tt = Theme.of(ctx).textTheme;
+        return AlertDialog(
+          title: Text('O que há de novo · versão $versaoApp'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                for (final (versao, data, itens) in novidades) ...[
+                  Text('Versão $versao · $data', style: tt.titleSmall),
+                  const SizedBox(height: 6),
+                  for (final i in itens)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('•  '),
+                        Expanded(child: Text(i)),
+                      ]),
+                    ),
+                  const SizedBox(height: 10),
+                ],
+              ]),
+            ),
+          ),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        );
+      },
+    );
+
+/// Na primeira abertura de uma versão nova, mostra as novidades uma vez.
+Future<void> novidadesSeVersaoNova(BuildContext context) async {
+  if (await Db.config('versao_vista') == versaoApp) return;
+  await Db.setConfig('versao_vista', versaoApp);
+  if (context.mounted) await mostrarNovidades(context);
+}

@@ -1,0 +1,245 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:vida_ministerio/db.dart';
+import 'package:vida_ministerio/diretrizes.dart';
+import 'package:vida_ministerio/jwpub.dart' show tipoDaParte;
+import 'package:vida_ministerio/screens/diretrizes.dart';
+
+const ciclo = ['iniciando', 'ajudante', 'cultivando', 'ajudante', 'discipulos', 'ajudante'];
+
+List<Evento> passos(List<String> chaves) => [for (var i = 0; i < chaves.length; i++) Evento('2026-0${i + 1}-01', chaves[i])];
+
+Future<void> bancoNovo() async {
+  sqfliteFfiInit();
+  databaseFactory = databaseFactoryFfi;
+  await databaseFactory.setDatabasesPath(Directory.systemTemp.createTempSync().path);
+  await Db.init();
+}
+
+void main() {
+  test('ciclo: quem fez Iniciando vai para Ajudante; depois de tudo, volta ao início', () {
+    expect(distanciaNoCiclo(ciclo, 'iniciando', []), 0);
+    expect(distanciaNoCiclo(ciclo, 'ajudante', passos(['iniciando'])), 0);
+    expect(distanciaNoCiclo(ciclo, 'cultivando', passos(['iniciando'])), 1);
+    expect(distanciaNoCiclo(ciclo, 'cultivando', passos(['iniciando', 'ajudante'])), 0);
+    // "Ajudante" aparece três vezes: a etapa anterior diz em qual delas a pessoa está.
+    expect(distanciaNoCiclo(ciclo, 'discipulos', passos(['cultivando', 'ajudante'])), 0);
+    expect(distanciaNoCiclo(ciclo, 'iniciando', passos(ciclo)), 0);
+    expect(distanciaNoCiclo(ciclo, 'leitura', passos(['iniciando'])), 0); // vaga fora do ciclo: empate
+  });
+
+  test('prioridade: a diretriz de cima pesa mais', () {
+    final candidatos = [
+      {'nome': 'Ana'},
+      {'nome': 'Bia'},
+    ];
+    final historico = {
+      // Ana fez Iniciando há mais tempo, mas no ciclo a vez dela é de Ajudante.
+      'Ana': [const Evento('2026-05-04', 'iniciando')],
+      // Bia completou o ciclo: volta para Iniciando.
+      'Bia': [
+        const Evento('2026-06-01', 'iniciando'),
+        const Evento('2026-07-06', 'ajudante'),
+        const Evento('2026-08-03', 'cultivando'),
+        const Evento('2026-09-07', 'ajudante'),
+        const Evento('2026-10-05', 'discipulos'),
+        const Evento('2026-11-02', 'ajudante'),
+      ],
+    };
+    const tempo = Diretriz(tipo: 'mais_tempo_parte', nome: 'tempo');
+    const ciclo6 = Diretriz(tipo: 'ciclo', nome: 'ciclo', etapas: ciclo);
+    String primeiro(List<Diretriz> ds) =>
+        ordenarCandidatos(candidatos, const Vaga('iniciando'), ds, historico).first['nome'] as String;
+
+    expect(primeiro([tempo, ciclo6]), 'Ana');
+    expect(primeiro([ciclo6, tempo]), 'Bia');
+    expect(primeiro([tempo.copiar(ativa: false), ciclo6]), 'Bia');
+
+    // Para o ajudante de Ana: quem nunca fez dupla com ela vem antes.
+    final duplas = {
+      'Bia': [const Evento('2026-11-02', 'ajudante', 'Ana')],
+      'Clara': [const Evento('2026-11-09', 'ajudante', 'Dora')],
+    };
+    final aj = ordenarCandidatos([{'nome': 'Bia'}, {'nome': 'Clara'}], const Vaga('ajudante', estudante: 'Ana'),
+        [const Diretriz(tipo: 'nunca_juntos', nome: 'x')], duplas);
+    expect(aj.first['nome'], 'Clara');
+  });
+
+  test('parte que menos fez: 3 Iniciando e 1 Cultivando → Cultivando primeiro, até igualar', () {
+    const partes = ['iniciando', 'cultivando', 'discipulos', 'crencas'];
+    final ana = comGrupo({'nome': 'Ana', 'ativo': 1}, 'irma')..['crencas'] = 0; // não faz Explicando crenças
+    final h = passos(['iniciando', 'iniciando', 'iniciando', 'cultivando', 'discipulos', 'discipulos']);
+    expect(vezesAMais(partes, 'cultivando', ana, h), 0);
+    expect(vezesAMais(partes, 'discipulos', ana, h), 1);
+    expect(vezesAMais(partes, 'iniciando', ana, h), 2); // crenças (0 vezes) não conta: ela não é apta
+    expect(vezesAMais(partes, 'leitura', ana, h), 0); // vaga fora da diretriz: empate
+
+    // Na vaga de Iniciando, Bia (que só fez Cultivando) passa na frente de Ana.
+    final bia = comGrupo({'nome': 'Bia', 'ativo': 1}, 'irma');
+    final ordem = ordenarCandidatos([ana, bia], const Vaga('iniciando'),
+        [const Diretriz(tipo: 'menos_fez', nome: 'x', etapas: partes)], {'Ana': h, 'Bia': passos(['cultivando'])});
+    expect(ordem.first['nome'], 'Bia');
+  });
+
+  test('balanceamento de anciãos e servos: só conta as partes que cada um pode fazer', () {
+    final partes = [for (final p in partesDesignados) p.$1];
+    expect(partes, containsAll(['tesouros', 'joias', 'vida_crista', 'estudo_congregacao', 'o_que_diria']));
+    expect(partes, isNot(contains('iniciando')));
+    final carlos = comGrupo({'nome': 'Carlos', 'ativo': 1}, 'anciao');
+    final marcos = comGrupo({'nome': 'Marcos', 'ativo': 1}, 'servo')..['qualificado'] = 0;
+    final hc = passos(['tesouros', 'tesouros', 'joias', 'vida_crista', 'estudo_congregacao', 'o_que_diria', 'necessidades']);
+    expect(vezesAMais(partes, 'tesouros', carlos, hc), 1);
+    expect(vezesAMais(partes, 'joias', carlos, hc), 0);
+    // Marcos não é qualificado: Tesouros e "O que você diria?" não contam para ele.
+    final hm = passos(['joias', 'vida_crista', 'estudo_congregacao']);
+    expect(vezesAMais(partes, 'joias', marcos, hm), 0);
+  });
+
+  test('"O que você diria?" no balanceamento: o presidente vai primeiro, a menos que já tenha feito mais', () {
+    final bal = Diretriz(tipo: 'menos_fez', nome: 'x', etapas: [for (final p in partesDesignados) p.$1]);
+    final cands = [{'nome': 'Carlos'}, {'nome': 'Pedro'}];
+    const vaga = Vaga('o_que_diria', preferido: 'Pedro');
+    String primeiro(Map<String, List<Evento>> h) => ordenarCandidatos(cands, vaga, [bal], h).first['nome'] as String;
+
+    expect(primeiro({}), 'Pedro'); // empate: o presidente
+    expect(primeiro({'Carlos': passos(['o_que_diria'])}), 'Pedro'); // presidente fez menos
+    expect(primeiro({'Pedro': passos(['o_que_diria', 'o_que_diria']), 'Carlos': passos(['o_que_diria'])}), 'Carlos');
+  });
+
+  test('ciclo e balanceamento só de anciãos: servos ficam na média', () {
+    final carlos = comGrupo({'nome': 'Carlos', 'ativo': 1}, 'anciao');
+    final pedro = comGrupo({'nome': 'Pedro', 'ativo': 1}, 'anciao');
+    final marcos = comGrupo({'nome': 'Marcos', 'ativo': 1}, 'servo');
+    const ciclo = Diretriz(tipo: 'ciclo', nome: 'x', grupo: 'anciao', etapas: ['tesouros', 'joias', 'vida_crista']);
+    final h = {'Carlos': passos(['tesouros']), 'Pedro': passos(['vida_crista']), 'Marcos': passos(['vida_crista'])};
+    List<String> ordem(Vaga v, List<Diretriz> ds) =>
+        [for (final c in ordenarCandidatos([carlos, pedro, marcos], v, ds, h)) c['nome'] as String];
+
+    // Joias: é a vez de Carlos; Pedro (vez de Tesouros) fica atrás de Marcos, que está na média.
+    expect(ordem(const Vaga('joias'), [ciclo]), ['Carlos', 'Marcos', 'Pedro']);
+    expect(partesDoGrupo('servo'), isNot(contains('necessidades')));
+    expect(partesDoGrupo('anciao'), contains('necessidades'));
+  });
+
+  test('família no ministério: o ajudante vem primeiro da família do estudante', () {
+    final cands = [
+      {'nome': 'Bia', 'grupo': 'irma', 'familia': 'Souza'},
+      {'nome': 'João', 'grupo': 'irmao', 'familia': 'Cardoso'},
+    ];
+    const fam = Diretriz(tipo: 'familia', nome: 'x');
+    String primeiro(Vaga v) => ordenarCandidatos(cands, v, [fam], {}).first['nome'] as String;
+    expect(primeiro(const Vaga('ajudante', estudante: 'Ana', familia: 'Cardoso')), 'João');
+    expect(primeiro(const Vaga('ajudante', estudante: 'Ana', familia: 'Souza')), 'Bia');
+  });
+
+  test('designar a semana automaticamente e desfazer', () async {
+    await bancoNovo();
+    expect((await carregarDiretrizes()).map((d) => d.tipo), ['mais_tempo_parte', 'ciclo', 'nunca_juntos']);
+    for (final (nome, grupo) in [
+      ('Carlos', 'anciao'), ('Pedro', 'anciao'), ('Marcos', 'servo'), ('Rui', 'servo'),
+      ('João', 'irmao'), ('Lucas', 'irmao'), ('Tiago', 'irmao'),
+      ('Ana', 'irma'), ('Bia', 'irma'), ('Clara', 'irma'), ('Dora', 'irma'), ('Eva', 'irma'), ('Fê', 'irma'),
+    ]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    final r = await designarSemana(semana);
+
+    final s = (await Db.semana(semana))!;
+    final des = await Db.designacoesDaSemana(semana);
+    final nomes = [
+      s['presidente'],
+      for (final d in des) ...[d['estudante'], d['ajudante']],
+    ].whereType<String>().toList();
+    expect(nomes.toSet().length, nomes.length, reason: 'ninguém com duas partes');
+    final oracoes = [s['oracao_inicial'], s['oracao_final']];
+    expect(oracoes, everyElement(isNotNull));
+    expect(oracoes.toSet().length, 2);
+    nomes.addAll(oracoes.cast<String>());
+    expect(['Carlos', 'Pedro'], contains(s['presidente']));
+    final est = {for (final e in await Db.estudantes()) e['nome']: e};
+    final partes = {for (final p in await Db.partes(semana)) p['id']: tipoDe(p['tipo'] as String)};
+    for (final d in des) {
+      final t = partes[d['parte_id']]!;
+      expect(t.pode(est[d['estudante']]!), true, reason: '${d['estudante']} em ${t.nome}');
+      if (d['ajudante'] != null) expect(podeAjudanteNa(t, est[d['estudante']], est[d['ajudante']]!), true);
+    }
+    expect(r.preenchidas, nomes.length);
+
+    await r.desfazer();
+    expect(await Db.designacoesDaSemana(semana), isEmpty);
+    expect((await Db.semana(semana))!['presidente'], isNull);
+  });
+
+  test('oração não tira o irmão da leitura; se preciso, quem tem parte também ora', () async {
+    await bancoNovo();
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('João', 'irmao')]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    await Db.salvarFuncaoSemana(semana, 'oracao_inicial', 'João');
+    await designarSemana(semana);
+
+    final leitura = (await Db.partes(semana)).firstWhere((p) => p['tipo'] == 'leitura');
+    final des = await Db.designacoesDaSemana(semana);
+    expect(des.firstWhere((d) => d['parte_id'] == leitura['id'])['estudante'], 'João');
+    final s = (await Db.semana(semana))!;
+    expect(s['oracao_inicial'], 'João');
+    // Sobra só o outro ancião, que já tem parte: faz a oração final mesmo assim (nunca o presidente).
+    expect(s['oracao_final'], isNotNull);
+    expect(s['oracao_final'], isNot(s['presidente']));
+    expect(s['oracao_final'], isNot('João'));
+  });
+
+  test('"O que você diria?": ancião ou servo qualificado, de preferência o presidente', () async {
+    expect(tipoDaParte(4, 'ministerio', 'O que você diria?'), 'o_que_diria');
+    final t = tipoDe('o_que_diria');
+    expect(t.pode(comGrupo({'nome': 'S', 'ativo': 1}, 'servo')), true);
+    expect(t.pode(comGrupo({'nome': 'S', 'ativo': 1}, 'servo')..['qualificado'] = 0), false);
+    expect(t.pode(comGrupo({'nome': 'J', 'ativo': 1}, 'irmao')), false);
+    expect(partesMinisterio.map((p) => p.$1), isNot(contains('o_que_diria')));
+
+    await bancoNovo();
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('Marcos', 'servo')]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    final p = (await Db.partes(semana)).firstWhere((p) => p['tipo'] == 'cultivando');
+    await Db.db.update('partes', {'tipo': 'o_que_diria', 'tema': 'O que você diria?'}, where: 'id = ?', whereArgs: [p['id']]);
+    await designarSemana(semana);
+    final s = (await Db.semana(semana))!;
+    final des = await Db.designacoesDaSemana(semana);
+    expect(des.firstWhere((d) => d['parte_id'] == p['id'])['estudante'], s['presidente']);
+  });
+
+  testWidgets('diretrizes: arrastar pelo ≡ troca a prioridade', (tester) async {
+    tester.view.physicalSize = const Size(1340, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.runAsync(bancoNovo);
+    await tester.pumpWidget(const MaterialApp(home: DiretrizesPage()));
+    await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
+    await tester.pumpAndSettle();
+
+    final alca = find.byIcon(Icons.drag_handle);
+    expect(alca, findsNWidgets(3));
+    final g = await tester.startGesture(tester.getCenter(alca.first));
+    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 10; i++) {
+      await g.moveBy(const Offset(0, 22));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await g.up();
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 200)));
+
+    final ordem = await tester.runAsync(carregarDiretrizes);
+    expect(ordem!.first.tipo, 'ciclo');
+    expect(ordem.map((d) => d.tipo), contains('mais_tempo_parte'));
+    expect(ordem.first.tipo, isNot('mais_tempo_parte'));
+    expect(tester.takeException(), isNull);
+  });
+}
