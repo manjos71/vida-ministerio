@@ -155,6 +155,7 @@ void main() {
       await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
     }
     final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    final antes = await RetratoSemana.tirar(semana);
     final r = await designarSemana(semana);
 
     final s = (await Db.semana(semana))!;
@@ -178,7 +179,7 @@ void main() {
     }
     expect(r.preenchidas, nomes.length);
 
-    await r.desfazer();
+    await antes.restaurar();
     expect(await Db.designacoesDaSemana(semana), isEmpty);
     expect((await Db.semana(semana))!['presidente'], isNull);
   });

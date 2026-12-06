@@ -106,26 +106,41 @@ void main() {
     expect(tipoDe('vida_crista').pode(e['Marcos']!), true);
   });
 
-  test('limpar a semana tira todos os nomes e desfazer devolve', () async {
+  test('limpar a semana tira todos os nomes; a foto da semana desfaz passo a passo', () async {
     await bancoNovo();
     for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('João', 'irmao'), ('Ana', 'irma'), ('Bia', 'irma')]) {
       await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
     }
     final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    final vazia = await RetratoSemana.tirar(semana);
     await designarSemana(semana);
     final antes = await Db.designacoesDaSemana(semana);
     final presidente = (await Db.semana(semana))!['presidente'];
     expect(antes, isNotEmpty);
 
-    final (n, desfazer) = await limparSemana(semana);
+    final designada = await RetratoSemana.tirar(semana);
+    final n = await limparSemana(semana);
     expect(n, greaterThan(0));
     expect(await Db.designacoesDaSemana(semana), isEmpty);
     expect((await Db.semana(semana))!['presidente'], isNull);
     expect(await Db.partes(semana), isNotEmpty);
 
-    await desfazer();
-    expect((await Db.designacoesDaSemana(semana)).length, antes.length);
+    // Desfazer o limpar: volta tudo; desfazer de novo: volta à semana vazia.
+    await designada.restaurar();
+    expect((await Db.designacoesDaSemana(semana)).map((d) => (d['estudante'], d['ajudante'])),
+        antes.map((d) => (d['estudante'], d['ajudante'])));
     expect((await Db.semana(semana))!['presidente'], presidente);
+    await vazia.restaurar();
+    expect(await Db.designacoesDaSemana(semana), isEmpty);
+    expect((await Db.semana(semana))!['presidente'], isNull);
+
+    // Parte excluída depois da foto não volta (nem a designação dela).
+    await designarSemana(semana);
+    final foto = await RetratoSemana.tirar(semana);
+    final primeira = (await Db.partes(semana)).first['id'] as int;
+    await Db.excluirParte(primeira);
+    await foto.restaurar();
+    expect((await Db.designacoesDaSemana(semana)).where((d) => d['parte_id'] == primeira), isEmpty);
   });
 
   test('ficando para trás: todos do grupo já tiveram parte depois dela e alguém repetiu', () {

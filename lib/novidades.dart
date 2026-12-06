@@ -6,9 +6,19 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.8.0';
+const versaoApp = '2.9.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.9.0', '06/12/2026', [
+    'Na semana, os botões Desfazer (seta) e Salvar (disquete) ficam no topo, ao lado da designação automática.',
+    'O Desfazer vale para tudo o que muda as designações da semana: designação automática, escolha de uma parte, '
+        'presidente, orações e limpar. Ele volta um passo de cada vez.',
+    'O disquete confirma as mudanças e encerra o desfazer. Um ponto no disquete avisa que há mudanças não salvas.',
+    'O aviso de baixo agora só informa o resultado; não tem mais Desfazer nem Salvar.',
+    'Botão "Próximo da lista" (⏭) ao editar uma designação (estudante, ajudante, leitor) e no presidente e nas '
+        'orações: troca pela pessoa seguinte, na mesma ordem da lista, pulando quem já está na semana. '
+        'A lista completa continua no toque.',
+  ]),
   ('2.8.0', '06/12/2026', [
     'Nova atribuição para anciãos e servos: "Partes em Nossa vida cristã". Só quem tem a caixa marcada recebe as '
         'partes dessa seção (Necessidades locais e Estudo bíblico continuam com as atribuições próprias).',

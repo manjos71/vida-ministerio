@@ -307,32 +307,55 @@ List<Esquecido> esquecidos(List<Map<String, Object?>> estudantes, Map<String, Li
 
 // ---------- Designação automática ----------
 
+/// Foto das designações de uma semana (presidente, orações, estudantes e ajudantes), para desfazer.
+class RetratoSemana {
+  final int semanaId;
+  final Map<String, Object?> funcoes;
+  final List<Map<String, Object?>> designacoes;
+  const RetratoSemana._(this.semanaId, this.funcoes, this.designacoes);
+
+  static Future<RetratoSemana> tirar(int semanaId) async {
+    final semana = (await Db.semana(semanaId))!;
+    return RetratoSemana._(
+      semanaId,
+      {for (final f in funcoesSemana) f.$1: semana[f.$1]},
+      [for (final d in await Db.designacoesDaSemana(semanaId)) Map<String, Object?>.from(d)],
+    );
+  }
+
+  /// Volta a semana a como estava na foto. Partes excluídas depois dela não voltam.
+  Future<void> restaurar() async {
+    final partes = {for (final p in await Db.partes(semanaId)) p['id']};
+    final atuais = await Db.designacoesDaSemana(semanaId);
+    await Db.db.transaction((t) async {
+      for (final d in atuais) {
+        await t.delete('designacoes', where: 'id = ?', whereArgs: [d['id']]);
+      }
+      for (final d in designacoes.where((d) => partes.contains(d['parte_id']))) {
+        await t.insert('designacoes', d);
+      }
+      await t.update('semanas', funcoes, where: 'id = ?', whereArgs: [semanaId]);
+    });
+  }
+}
+
 /// Tira todas as pessoas da semana (presidente, orações, estudantes e ajudantes); as partes ficam.
-/// Retorna quantos nomes saíram e como desfazer.
-Future<(int, Future<void> Function())> limparSemana(int semanaId) async {
+/// Retorna quantos nomes saíram.
+Future<int> limparSemana(int semanaId) async {
   final semana = (await Db.semana(semanaId))!;
   final des = await Db.designacoesDaSemana(semanaId);
-  final funcoes = {for (final f in funcoesSemana) f.$1: semana[f.$1] as String?};
-  final linhas = [for (final d in des) Map<String, Object?>.from(d)];
+  final funcoes = [for (final f in funcoesSemana) f.$1];
   final nomes = [
-    ...funcoes.values,
+    for (final c in funcoes) semana[c] as String?,
     for (final d in des) ...[d['estudante'] as String?, d['ajudante'] as String?],
   ].where((n) => (n ?? '').trim().isNotEmpty).length;
   await Db.db.transaction((t) async {
     for (final d in des) {
       await t.delete('designacoes', where: 'id = ?', whereArgs: [d['id']]);
     }
-    await t.update('semanas', {for (final c in funcoes.keys) c: null}, where: 'id = ?', whereArgs: [semanaId]);
+    await t.update('semanas', {for (final c in funcoes) c: null}, where: 'id = ?', whereArgs: [semanaId]);
   });
-  return (
-    nomes,
-    () => Db.db.transaction((t) async {
-          for (final d in linhas) {
-            await t.insert('designacoes', d);
-          }
-          await t.update('semanas', funcoes, where: 'id = ?', whereArgs: [semanaId]);
-        }),
-  );
+  return nomes;
 }
 
 
@@ -341,14 +364,13 @@ class ResultadoAutomatico {
 
   /// Vagas que ficaram vazias por não haver ninguém apto e livre na semana.
   final List<String> semCandidato;
-  final Future<void> Function() desfazer;
-  const ResultadoAutomatico(this.preenchidas, this.semCandidato, this.desfazer);
+  const ResultadoAutomatico(this.preenchidas, this.semCandidato);
 }
 
 /// Preenche as vagas vazias da semana (presidente, estudantes, ajudantes e orações) seguindo as
 /// diretrizes. Só entra quem está apto pelas regras do cadastro. O que já estava designado não muda.
-/// Ninguém faz duas partes, mas a oração não tira ninguém das partes: as orações são escolhidas
-/// por último, de preferência entre quem não tem parte e, se preciso, entre quem tem.
+/// Ninguém faz duas partes. As orações são escolhidas por último, de preferência entre quem não
+/// tem parte; com a regra "Oração conta como designação", só entre quem não tem.
 Future<ResultadoAutomatico> designarSemana(int semanaId) async {
   final semana = (await Db.semana(semanaId))!;
   final data = semana['data'] as String;
@@ -376,9 +398,6 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
 
   var preenchidas = 0;
   final vazias = <String>[];
-  final novas = <int>[];
-  final alteradas = <Map<String, Object?>>[];
-  final funcoes = <String>[];
 
   String? escolher(Vaga v, bool Function(Map<String, Object?>) pode, Set<String> ocupados) {
     final aptos = estudantes.where((e) => !ocupados.contains(e['nome']) && pode(e)).toList();
@@ -408,7 +427,6 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
     if (nome == null) return vazias.add(rotulo);
     naFuncao.add(nome);
     await Db.salvarFuncaoSemana(semanaId, coluna, nome);
-    funcoes.add(coluna);
   }
 
   await funcao('presidente', 'Presidente');
@@ -446,10 +464,9 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
         if (ajudante == null) vazias.add('$rotulo · ${t.rotuloAjudante.toLowerCase()}');
       }
       if (d == null) {
-        novas.add(await Db.db.insert('designacoes',
-            {'parte_id': p['id'], 'sala': sala, 'estudante': estudante, 'ajudante': ajudante}));
+        await Db.db.insert('designacoes',
+            {'parte_id': p['id'], 'sala': sala, 'estudante': estudante, 'ajudante': ajudante});
       } else if (estudante != d['estudante'] || ajudante != d['ajudante']) {
-        alteradas.add(d);
         await Db.db.update('designacoes', {'estudante': estudante, 'ajudante': ajudante},
             where: 'id = ?', whereArgs: [d['id']]);
       }
@@ -459,16 +476,5 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
     await funcao(f.$1, f.$2);
   }
 
-  return ResultadoAutomatico(preenchidas, vazias, () async {
-    for (final id in novas) {
-      await Db.excluirDesignacao(id);
-    }
-    for (final d in alteradas) {
-      await Db.db.update('designacoes', {'estudante': d['estudante'], 'ajudante': d['ajudante']},
-          where: 'id = ?', whereArgs: [d['id']]);
-    }
-    for (final c in funcoes) {
-      await Db.salvarFuncaoSemana(semanaId, c, null);
-    }
-  });
+  return ResultadoAutomatico(preenchidas, vazias);
 }

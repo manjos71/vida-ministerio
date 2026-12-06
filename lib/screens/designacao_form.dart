@@ -85,6 +85,29 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
     setState(() => _ajudante = nome);
   }
 
+  void _semProximo() => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(const SnackBar(content: Text('Não há outra pessoa apta e livre na lista.')));
+
+  void _proximoEstudante() {
+    final nome = proximoDaLista(_estudantes.where(_podeEstudante), _ultimas, widget.nomesNaSemana, _estudante);
+    if (nome == null) return _semProximo();
+    setState(() {
+      _estudante = nome;
+      if (_ajudante != null && !_podeAjudante(_dados(_ajudante) ?? {})) _ajudante = null;
+    });
+  }
+
+  void _proximoAjudante() {
+    final aptos = _estudantes.where((e) => _podeAjudante(e) && _duplaOk(_dados(_estudante), e));
+    final nome = proximoDaLista(aptos, _ultimas, widget.nomesNaSemana, _ajudante);
+    if (nome == null) return _semProximo();
+    setState(() => _ajudante = nome);
+  }
+
+  Widget _botaoProximo(VoidCallback onPressed) =>
+      IconButton(tooltip: 'Próximo da lista', icon: const Icon(Icons.skip_next), onPressed: onPressed);
+
   Future<String?> _escolher(String titulo, bool Function(Map<String, Object?>) filtro) {
     return showDialog<String>(
       context: context,
@@ -154,7 +177,10 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
                 leading: const Icon(Icons.person),
                 title: Text(_estudante ?? 'Escolher estudante'),
                 subtitle: Text(_estudante == null ? 'Toque para escolher' : '${_nivel(_estudante)} · ${_descUltima(_estudante)}'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _botaoProximo(_proximoEstudante),
+                  const Icon(Icons.chevron_right),
+                ]),
                 onTap: _escolherEstudante,
               ),
             ),
@@ -164,9 +190,13 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
                   leading: const Icon(Icons.people_alt_outlined),
                   title: Text(_ajudante ?? 'Escolher ${_tipo.rotuloAjudante.toLowerCase()}'),
                   subtitle: Text(_ajudante == null ? 'Opcional' : '${_nivel(_ajudante)} · ${_descUltima(_ajudante)}'),
-                  trailing: _ajudante == null
-                      ? const Icon(Icons.chevron_right)
-                      : IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(() => _ajudante = null)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (_estudante != null) _botaoProximo(_proximoAjudante),
+                    _ajudante == null
+                        ? const Icon(Icons.chevron_right)
+                        : IconButton(
+                            tooltip: 'Tirar', icon: const Icon(Icons.clear), onPressed: () => setState(() => _ajudante = null)),
+                  ]),
                   onTap: _escolherAjudante,
                 ),
               ),
@@ -181,6 +211,31 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
       ),
     );
   }
+}
+
+/// Ordem da lista de escolha: quem já está na semana vai pro fim; antes, quem está há mais tempo
+/// sem designação; empate pelo nome.
+List<Map<String, Object?>> ordemDaLista(
+        Iterable<Map<String, Object?>> estudantes, Map<String, Ultima> ultimas, Set<String> nomesNaSemana) =>
+    [...estudantes]..sort((a, b) {
+        final sa = nomesNaSemana.contains(a['nome']) ? 1 : 0;
+        final sb = nomesNaSemana.contains(b['nome']) ? 1 : 0;
+        if (sa != sb) return sa - sb;
+        final c = (ultimas[a['nome']]?.data ?? '').compareTo(ultimas[b['nome']]?.data ?? '');
+        return c != 0 ? c : (a['nome'] as String).compareTo(b['nome'] as String);
+      });
+
+/// Quem vem depois de [atual] na ordem da lista, pulando quem já está na semana; do último volta ao
+/// primeiro. Null se não houver outro.
+String? proximoDaLista(
+    Iterable<Map<String, Object?>> aptos, Map<String, Ultima> ultimas, Set<String> nomesNaSemana, String? atual) {
+  final livres = [
+    for (final e in ordemDaLista(aptos, ultimas, nomesNaSemana))
+      if (e['nome'] == atual || !nomesNaSemana.contains(e['nome'])) e['nome'] as String,
+  ];
+  if (livres.isEmpty) return null;
+  final proximo = livres[(livres.indexOf(atual ?? '') + 1) % livres.length];
+  return proximo == atual ? null : proximo;
 }
 
 /// Escolhe um nome da lista de estudantes (presidente, orações...), com quem está há mais
@@ -236,20 +291,13 @@ class _SeletorState extends State<_Seletor> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final lista = widget.estudantes
-        .where((e) => _todos || widget.filtro(e))
-        .where((e) => (e['nome'] as String).toLowerCase().contains(_busca.toLowerCase()))
-        .toList()
-      ..sort((a, b) {
-        // Quem já está na semana vai pro fim; depois, quem está há mais tempo sem designação.
-        final sa = widget.nomesNaSemana.contains(a['nome']) ? 1 : 0;
-        final sb = widget.nomesNaSemana.contains(b['nome']) ? 1 : 0;
-        if (sa != sb) return sa - sb;
-        final ua = widget.ultimas[a['nome']]?.data ?? '';
-        final ub = widget.ultimas[b['nome']]?.data ?? '';
-        final c = ua.compareTo(ub);
-        return c != 0 ? c : (a['nome'] as String).compareTo(b['nome'] as String);
-      });
+    final lista = ordemDaLista(
+      widget.estudantes
+          .where((e) => _todos || widget.filtro(e))
+          .where((e) => (e['nome'] as String).toLowerCase().contains(_busca.toLowerCase())),
+      widget.ultimas,
+      widget.nomesNaSemana,
+    );
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),

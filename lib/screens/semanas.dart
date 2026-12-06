@@ -163,6 +163,23 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
   List<Map<String, Object?>> _des = [];
   List<Esquecido> _esquecidos = [];
 
+  /// Foto da semana antes de cada mudança ainda não salva: o desfazer volta um passo por vez.
+  final _passos = <RetratoSemana>[];
+
+  Future<void> _guardarPasso() async => _passos.add(await RetratoSemana.tirar(widget.semanaId));
+
+  Future<void> _desfazer() async {
+    await _passos.removeLast().restaurar();
+    await _alterado();
+  }
+
+  void _salvar() {
+    setState(_passos.clear);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('Designações salvas.'), duration: Duration(seconds: 2)));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -189,6 +206,8 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
   }
 
   Future<void> _designar(Map<String, Object?> parte, String sala, Map<String, Object?>? atual) async {
+    await _guardarPasso();
+    if (!mounted) return;
     final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) => DesignacaoForm(
@@ -202,46 +221,27 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
         }.whereType<String>().toSet(),
       ),
     ));
-    if (ok == true) await _alterado();
+    if (ok == true) {
+      await _alterado();
+    } else {
+      setState(() => _passos.removeLast());
+    }
   }
 
   /// Preenche as vagas vazias seguindo as diretrizes (Instruções → Diretrizes para designação).
   Future<void> _designarAutomaticamente() async {
+    await _guardarPasso();
     final r = await designarSemana(widget.semanaId);
+    if (r.preenchidas == 0) _passos.removeLast();
     await _alterado();
     if (!mounted) return;
     final msg = [
       r.preenchidas == 0 ? 'Nenhuma vaga preenchida' : '${r.preenchidas} designação(ões) feitas pelas diretrizes',
       if (r.semCandidato.isNotEmpty) 'ninguém apto e livre para: ${r.semCandidato.join('; ')}',
     ].join(' · ');
-    final mensageiro = ScaffoldMessenger.of(context);
-    mensageiro
+    ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        // Fica aberto até escolher: Salvar mantém o que foi feito, Desfazer volta como estava.
-        duration: r.preenchidas == 0 ? const Duration(seconds: 8) : const Duration(days: 1),
-        content: Row(children: [
-          Expanded(child: Text(msg)),
-          if (r.preenchidas > 0)
-            Padding(
-              padding: const EdgeInsets.only(left: 8),
-              child: FilledButton.icon(
-                icon: const Icon(Icons.check, size: 18),
-                label: const Text('Salvar'),
-                onPressed: mensageiro.hideCurrentSnackBar,
-              ),
-            ),
-        ]),
-        action: r.preenchidas == 0
-            ? null
-            : SnackBarAction(
-                label: 'Desfazer',
-                onPressed: () async {
-                  await r.desfazer();
-                  await _alterado();
-                },
-              ),
-      ));
+      ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 6)));
   }
 
   Future<void> _limpar() async {
@@ -258,23 +258,16 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
       ),
     );
     if (ok != true) return;
-    final (n, desfazer) = await limparSemana(widget.semanaId);
+    await _guardarPasso();
+    final n = await limparSemana(widget.semanaId);
+    if (n == 0) _passos.removeLast();
     await _alterado();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
         content: Text(n == 0 ? 'A semana já estava sem designações.' : '$n nome(s) tirados da semana.'),
-        duration: const Duration(seconds: 8),
-        action: n == 0
-            ? null
-            : SnackBarAction(
-                label: 'Desfazer',
-                onPressed: () async {
-                  await desfazer();
-                  await _alterado();
-                },
-              ),
+        duration: const Duration(seconds: 4),
       ));
   }
 
@@ -315,6 +308,29 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
     );
   }
 
+  /// Troca o presidente ou a oração pelo próximo da lista de escolha.
+  Future<void> _proximaFuncao(String coluna) async {
+    final presidente = coluna == 'presidente';
+    final ultimas = await Db.ultimasFuncao(presidente ? 'presidente' : 'oracao', ate: _semana!['data'] as String);
+    final estudantes = await Db.estudantes();
+    final naSemana = {
+      for (final f in funcoesSemana)
+        if (f.$1 != coluna) _semana![f.$1] as String?,
+    }.whereType<String>().toSet();
+    final nome = proximoDaLista(estudantes.where(presidente ? podePresidente : podeOracao), ultimas, naSemana,
+        _semana![coluna] as String?);
+    if (!mounted) return;
+    if (nome == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('Não há outra pessoa apta e livre na lista.')));
+      return;
+    }
+    await _guardarPasso();
+    await Db.salvarFuncaoSemana(widget.semanaId, coluna, nome);
+    await _alterado();
+  }
+
   /// Presidente e orações: ficam na própria semana, não são partes.
   Future<void> _designarFuncao(String coluna, String rotulo) async {
     final presidente = coluna == 'presidente';
@@ -332,6 +348,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
       dica: presidente ? 'Ordem: há mais tempo sem presidir primeiro' : 'Ordem: há mais tempo sem fazer oração primeiro',
     );
     if (nome == null) return;
+    await _guardarPasso();
     await Db.salvarFuncaoSemana(widget.semanaId, coluna, nome);
     await _alterado();
   }
@@ -350,16 +367,24 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
                   nome ?? 'Designar',
                   style: nome == null ? TextStyle(color: cs.outline, fontStyle: FontStyle.italic) : null,
                 ),
-                trailing: nome == null
-                    ? const Icon(Icons.person_add_alt, size: 20)
-                    : IconButton(
-                        tooltip: 'Remover',
-                        icon: const Icon(Icons.clear, size: 20),
-                        onPressed: () async {
-                          await Db.salvarFuncaoSemana(widget.semanaId, f.$1, null);
-                          await _alterado();
-                        },
-                      ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'Próximo da lista',
+                    icon: const Icon(Icons.skip_next, size: 20),
+                    onPressed: () => _proximaFuncao(f.$1),
+                  ),
+                  nome == null
+                      ? const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.person_add_alt, size: 20))
+                      : IconButton(
+                          tooltip: 'Remover',
+                          icon: const Icon(Icons.clear, size: 20),
+                          onPressed: () async {
+                            await _guardarPasso();
+                            await Db.salvarFuncaoSemana(widget.semanaId, f.$1, null);
+                            await _alterado();
+                          },
+                        ),
+                ]),
                 onTap: () => _designarFuncao(f.$1, f.$2),
               );
             }),
@@ -553,6 +578,16 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
             tooltip: 'Designar automaticamente (diretrizes)',
             icon: const Icon(Icons.auto_fix_high),
             onPressed: _partes.isEmpty ? null : _designarAutomaticamente,
+          ),
+          IconButton(
+            tooltip: _passos.isEmpty ? 'Desfazer' : 'Desfazer (${_passos.length})',
+            icon: const Icon(Icons.undo),
+            onPressed: _passos.isEmpty ? null : _desfazer,
+          ),
+          IconButton(
+            tooltip: 'Salvar designações',
+            icon: Badge(isLabelVisible: _passos.isNotEmpty, smallSize: 8, child: const Icon(Icons.save_outlined)),
+            onPressed: _passos.isEmpty ? null : _salvar,
           ),
           IconButton(
             tooltip: 'Limpar designações da semana',
