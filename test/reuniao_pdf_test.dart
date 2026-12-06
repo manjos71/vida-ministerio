@@ -99,7 +99,7 @@ void main() {
     expect(ReuniaoDesignada(DateTime(2026, 10, 28), '', const []).tituloSemana, '26 de outubro–1 de novembro');
   });
 
-  test('confere cadastro e atribuições e grava só o que pode', () async {
+  test('confere cadastro e atribuições; quem está cadastrado entra, mesmo sem a atribuição', () async {
     await databaseFactory.setDatabasesPath(Directory.systemTemp.createTempSync().path);
     await Db.init();
     // Pedro: ancião com tudo. Sérgio: servo (não preside nem faz Necessidades locais).
@@ -127,14 +127,17 @@ void main() {
     final p = s1.partes;
     expect(nome(p[2].estudante), 'Lucas Melo'); // Leitura da Bíblia
     expect(nome(p[3].estudante), 'Ana Souza');
-    expect(p[3].ajudante!.motivo, 'sem a atribuição'); // duas iniciantes
+    expect(p[3].ajudante!.motivo, 'sem a atribuição'); // duas iniciantes: aviso, mas entra
+    expect(nome(p[3].ajudante), 'Bia Rocha');
     expect(nome(p[4].estudante), 'Carla Nunes');
     expect(p[4].ajudante!.motivo, 'não cadastrado');
     expect(p[5].estudante!.motivo, 'sem a atribuição'); // servo não faz Necessidades locais
+    expect(nome(p[5].estudante), 'Sérgio Dias');
     expect((nome(p[6].estudante), nome(p[6].ajudante)), ('Pedro Alves', 'Lucas Melo'));
     final s2 = c.last;
     expect(s2.presidente!.motivo, 'sem a atribuição'); // servo não preside
     expect(s2.oracaoInicial!.motivo, 'sem a atribuição'); // Lucas sem a opção Oração
+    expect((nome(s2.presidente), nome(s2.oracaoInicial)), ('Sérgio Dias', 'Lucas Melo'));
 
     final res = await importarReunioes(c);
     expect(res.semanasNovas, 1);
@@ -143,12 +146,37 @@ void main() {
     expect((s['presidente'], s['oracao_inicial'], s['oracao_final']), ('Pedro Alves', 'Joao Lima', null));
     final texto = await Db.textoSemana(semana);
     expect(texto, contains('Presidente: Pedro Alves'));
-    expect(texto, contains('Ana Souza\n')); // sem a ajudante que não pode
+    expect(texto, contains('Ana Souza / Bia Rocha')); // o PDF registra o que aconteceu
     expect(texto, contains('Pedro Alves · Leitor: Lucas Melo'));
     final semanas = await Db.semanas();
     final nova = semanas.firstWhere((x) => x['data'] == '2026-10-12');
     expect(nova['titulo'], '12-18 de outubro');
-    expect((await Db.semana(nova['id'] as int))!['presidente'], isNull);
+    expect((await Db.semana(nova['id'] as int))!['presidente'], 'Sérgio Dias');
     expect((await Db.partes(nova['id'] as int)).map((p) => p['tipo']), ['tesouros', 'vida_crista', 'estudo_congregacao']);
+  });
+
+  test('importar de novo completa o ajudante que ficou em branco; o resto do app fica como está', () async {
+    await databaseFactory.setDatabasesPath(Directory.systemTemp.createTempSync().path);
+    await Db.init();
+    for (final n in ['Ana Souza', 'Bia Rocha', 'Carla Nunes']) {
+      await Db.salvarEstudante({...comGrupo({'nome': n}, 'irma'), 'experiente': 0});
+    }
+    await Db.salvarEstudante(comGrupo({'nome': 'Pedro Alves'}, 'anciao'));
+    // Importação antiga: a Ana entrou e a ajudante (Bia) ficou em branco.
+    final semana = await Db.novaSemana(DateTime(2026, 10, 5));
+    final partes = await Db.partes(semana);
+    final ini = partes.firstWhere((p) => p['numero'] == 4);
+    await Db.db.update('partes', {'tipo': 'iniciando', 'tema': 'Iniciando conversas'}, where: 'id = ?', whereArgs: [ini['id']]);
+    await Db.salvarDesignacao({'parte_id': ini['id'], 'sala': 'A', 'estudante': 'Ana Souza'});
+    // Joias feitas no app por outra pessoa: não muda.
+    final joias = partes.firstWhere((p) => p['numero'] == 2);
+    await Db.salvarDesignacao({'parte_id': joias['id'], 'sala': 'A', 'estudante': 'Pedro Alves'});
+
+    final c = conferirReunioes(interpretarReuniao(linhas), await Db.estudantes());
+    await importarReunioes([c.first]);
+    final des = {for (final d in await Db.designacoesDaSemana(semana)) d['parte_id']: d};
+    expect((des[ini['id']]!['estudante'], des[ini['id']]!['ajudante']), ('Ana Souza', 'Bia Rocha'));
+    expect(des[joias['id']]!['estudante'], 'Pedro Alves');
+    expect(await Db.ranking('ajudante'), contains(('Bia Rocha', 1)));
   });
 }

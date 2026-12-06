@@ -33,17 +33,18 @@ class _ImportarReuniaoPageState extends State<ImportarReuniaoPage> {
     final nomes = _selecionadas.expand((r) => r.nomes).toList();
     final entram = nomes.where((n) => n.nome != null).length;
     final semCadastro = nomes.where((n) => n.estudante == null).length;
-    final semAtribuicao = nomes.length - entram - semCadastro;
+    final semAtribuicao = nomes.where((n) => n.nome != null && !n.permitido).length;
 
     Widget linha(String rotulo, NomeConferido? n) {
       final ok = n?.nome != null;
+      final aviso = ok && !n!.permitido;
       return ListTile(
         dense: true,
         visualDensity: VisualDensity.compact,
         leading: Icon(
-          n == null ? Icons.remove : (ok ? Icons.check_circle : Icons.block),
+          n == null ? Icons.remove : (aviso ? Icons.warning_amber : (ok ? Icons.check_circle : Icons.block)),
           size: 20,
-          color: ok ? cs.primary : cs.outline,
+          color: aviso ? cs.tertiary : (ok ? cs.primary : cs.outline),
         ),
         title: Text(rotulo, maxLines: 2, overflow: TextOverflow.ellipsis),
         trailing: n == null
@@ -54,6 +55,7 @@ class _ImportarReuniaoPageState extends State<ImportarReuniaoPage> {
                         ? const TextStyle(fontWeight: FontWeight.w600)
                         : TextStyle(color: cs.outline, decoration: TextDecoration.lineThrough)),
                 if (!ok) Text(n.motivo, style: tt.labelSmall?.copyWith(color: cs.error)),
+                if (aviso) Text('${n.motivo} · entra assim mesmo', style: tt.labelSmall?.copyWith(color: cs.tertiary)),
               ]),
       );
     }
@@ -77,16 +79,20 @@ class _ImportarReuniaoPageState extends State<ImportarReuniaoPage> {
           constraints: const BoxConstraints(maxWidth: 820),
           child: ListView(padding: const EdgeInsets.all(12), children: [
             Text(
-              'Só entram os nomes que estão no cadastro e têm a atribuição da vaga. '
-              'Os outros ficam em branco para você designar. Designações já feitas no app não são alteradas; '
-              'semanas que ainda não existem são criadas com as partes do PDF.',
+              'Entram todos os nomes que estão no cadastro, mesmo sem a atribuição da vaga (⚠), para o '
+              'histórico contar o que aconteceu. Quem não está no cadastro fica em branco. Designações já feitas '
+              'no app não são alteradas; só um ajudante em branco é completado. Semanas que ainda não existem '
+              'são criadas com as partes do PDF.',
               style: tt.bodySmall,
             ),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               Chip(avatar: Icon(Icons.check_circle, color: cs.primary, size: 18), label: Text('$entram preenchidos')),
               if (semCadastro > 0) Chip(avatar: const Icon(Icons.person_off_outlined, size: 18), label: Text('$semCadastro não cadastrados')),
-              if (semAtribuicao > 0) Chip(avatar: const Icon(Icons.block, size: 18), label: Text('$semAtribuicao sem a atribuição')),
+              if (semAtribuicao > 0)
+                Chip(
+                    avatar: Icon(Icons.warning_amber, color: cs.tertiary, size: 18),
+                    label: Text('$semAtribuicao sem a atribuição (entram)')),
             ]),
             for (var i = 0; i < widget.reunioes.length; i++)
               Builder(builder: (_) {

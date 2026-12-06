@@ -248,8 +248,10 @@ class NomeConferido {
 
   const NomeConferido(this.pdf, this.estudante, this.permitido);
 
-  /// Nome que vai para a designação, ou null se a vaga fica em branco.
-  String? get nome => permitido ? estudante!['nome'] as String : null;
+  /// Nome que vai para a designação, ou null se a vaga fica em branco (não cadastrado).
+  /// Quem está cadastrado entra mesmo sem a atribuição: o PDF registra o que aconteceu,
+  /// e o histórico precisa contar essa parte.
+  String? get nome => estudante?['nome'] as String?;
 
   String get motivo => estudante == null ? 'não cadastrado' : (permitido ? '' : 'sem a atribuição');
 }
@@ -297,8 +299,7 @@ List<ReuniaoConferida> conferirReunioes(List<ReuniaoDesignada> lista, List<Map<S
             () {
               final t = tipoDe(p.tipo);
               final est = conferir(p.estudante, t.pode);
-              final ok = est?.nome != null ? est!.estudante : null;
-              final ajud = conferir(p.ajudante, (e) => ok != null && podeAjudanteNa(t, ok, e));
+              final ajud = conferir(p.ajudante, (e) => podeAjudanteNa(t, est?.estudante, e));
               return ParteConferida(p, est, ajud);
             }(),
         ],
@@ -359,9 +360,18 @@ Future<ResultadoReuniao> importarReunioes(List<ReuniaoConferida> lista) async {
         }
         final estudante = pc.estudante?.nome;
         if (estudante == null) continue;
+        final ajudante = pc.ajudante?.nome;
         final ja = await t.query('designacoes', where: 'parte_id = ? AND sala = ?', whereArgs: [parteId, 'A']);
         if (ja.isNotEmpty) {
-          mantidos++;
+          // Mesmo estudante e ajudante em branco no app (importação antiga): completa o ajudante.
+          final d = ja.first;
+          if (ajudante != null && ((d['ajudante'] as String?) ?? '').trim().isEmpty &&
+              chaveNome(d['estudante'] as String? ?? '') == chaveNome(estudante)) {
+            await t.update('designacoes', {'ajudante': ajudante}, where: 'id = ?', whereArgs: [d['id']]);
+            preenchidos++;
+          } else {
+            mantidos++;
+          }
           continue;
         }
         // A parte da apostila foi trocada na congregação (ex.: Necessidades locais): vale a do PDF.
@@ -369,7 +379,6 @@ Future<ResultadoReuniao> importarReunioes(List<ReuniaoConferida> lista) async {
           await t.update('partes', {'tipo': p.tipo, 'tema': p.titulo, 'minutos': p.minutos},
               where: 'id = ?', whereArgs: [parteId]);
         }
-        final ajudante = pc.ajudante?.nome;
         await t.insert('designacoes', {'parte_id': parteId, 'sala': 'A', 'estudante': estudante, 'ajudante': ajudante});
         preenchidos += ajudante == null ? 1 : 2;
       }

@@ -6,9 +6,16 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.10.0';
+const versaoApp = '2.11.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.11.0', '06/12/2026', [
+    'Importação do PDF da reunião: quem está no cadastro agora entra mesmo sem a atribuição da vaga '
+        '(por exemplo, duas iniciantes juntas), com um aviso ⚠. Antes a vaga ficava em branco e a parte '
+        'não contava no histórico nem nas estatísticas.',
+    'Importar de novo um PDF completa o ajudante que ficou em branco numa importação anterior, '
+        'quando o estudante da parte é o mesmo. As outras designações feitas no app não mudam.',
+  ]),
   ('2.10.0', '06/12/2026', [
     'Nova regra "Ajudante só nas partes que faz" (já vem ligada): no "Faça seu melhor no ministério", '
         'quem está com Iniciando conversas desmarcado também não é ajudante em Iniciando conversas. '
