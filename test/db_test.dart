@@ -168,7 +168,8 @@ void main() {
     final servoQ = est('servo', extra: {'discurso_tesouros': 1, 'estudo_congregacao': 1, 'necessidades_locais': 1});
     expect(tipoDe('tesouros').pode(servoQ), true);
     expect(tipoDe('joias').pode(est('servo', extra: {'joias': 1})), true);
-    expect(tipoDe('vida_crista').pode(est('servo')), true);
+    expect(tipoDe('vida_crista').pode(est('servo', extra: {'vida_crista': 1})), true);
+    expect(tipoDe('vida_crista').pode(est('servo')), false);
     expect(tipoDe('estudo_congregacao').pode(servoQ), true);
     // Necessidades locais: só ancião com a opção, nunca servo.
     expect(tipoDe('necessidades').pode(est('anciao', extra: {'necessidades_locais': 1})), true);
@@ -176,8 +177,9 @@ void main() {
     expect(tipoDe('necessidades').pode(servoQ), false);
     expect(tipoDe('necessidades').pode(est('irmao', extra: {'necessidades_locais': 1})), false);
     // Nossa vida cristã: só anciãos/servos; estudo de congregação: com a opção própria.
-    expect(tipoDe('vida_crista').pode(anciao), true);
-    expect(tipoDe('vida_crista').pode(irmao), false);
+    expect(tipoDe('vida_crista').pode(est('anciao', extra: {'vida_crista': 1})), true);
+    expect(tipoDe('vida_crista').pode(anciao), false);
+    expect(tipoDe('vida_crista').pode(est('irmao', extra: {'vida_crista': 1})), false);
     expect(tipoDe('estudo_congregacao').pode(est('anciao', extra: {'estudo_congregacao': 1})), true);
     expect(tipoDe('estudo_congregacao').pode(anciaoQ), false);
     expect(tipoDe('estudo_congregacao').pode(est('irmao', extra: {'estudo_congregacao': 1})), false);
@@ -307,7 +309,7 @@ void main() {
       await Db.db.execute('ALTER TABLE semanas DROP COLUMN $c');
     }
     await Db.db.execute('DROP TABLE diretrizes');
-    for (final c in ['discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos']) {
+    for (final c in ['discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos', 'vida_crista']) {
       await Db.db.execute('ALTER TABLE estudantes DROP COLUMN $c');
     }
     await Db.db.insert('estudantes', {'nome': 'Rita', 'ativo': 1, 'sexo': 'F', 'grupo': 'irma'});
@@ -331,6 +333,8 @@ void main() {
     expect([for (final c in ['discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos']) e['Paulo']![c]],
         [1, 1, 1, 1, 1]);
     expect((e['Rita']!['discurso_tesouros'], e['Rita']!['iniciando']), (0, 1));
+    // v13: Partes em Nossa vida cristã ligada para ancião e servo, não para os outros.
+    expect((e['Paulo']!['vida_crista'], e['Lucas']!['vida_crista'], e['Rita']!['vida_crista']), (1, 0, 0));
   });
 
   test('ranking de Estatísticas: conta por designação e período', () async {

@@ -47,7 +47,7 @@ void main() {
     await bancoNovo();
     // Monta um backup como a 2.6.0 gravava: sem as colunas e regras da v12, com "Qualificado".
     final atual = jsonDecode(await gerarBackup()) as Map<String, dynamic>;
-    final novas = {'discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos'};
+    final novas = {'discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos', 'vida_crista'};
     Map<String, Object?> estudante(String nome, String grupo, int qualificado, {int presidente = 0}) => {
           for (final e in comGrupo({'nome': nome, 'ativo': 1}, grupo).entries)
             if (!novas.contains(e.key)) e.key: e.value,
@@ -73,10 +73,11 @@ void main() {
     String campos(String n) => [for (final c in novas) '$c=${e[n]![c]}'].join(' ');
     // Qualificado → Discurso em Tesouros; Joias para todo ancião/servo; "O que você diria?" para
     // qualificado ou presidente; Iniciando e Discípulos ligados para todos.
-    expect(campos('Carlos'), 'discurso_tesouros=1 joias=1 o_que_diria=1 iniciando=1 discipulos=1');
-    expect(campos('Pedro'), 'discurso_tesouros=0 joias=1 o_que_diria=1 iniciando=1 discipulos=1');
-    expect(campos('Marcos'), 'discurso_tesouros=0 joias=1 o_que_diria=0 iniciando=1 discipulos=1');
-    expect(campos('Ana'), 'discurso_tesouros=0 joias=0 o_que_diria=0 iniciando=1 discipulos=1');
+    expect(campos('Carlos'), 'discurso_tesouros=1 joias=1 o_que_diria=1 iniciando=1 discipulos=1 vida_crista=1');
+    expect(campos('Pedro'), 'discurso_tesouros=0 joias=1 o_que_diria=1 iniciando=1 discipulos=1 vida_crista=1');
+    expect(campos('Marcos'), 'discurso_tesouros=0 joias=1 o_que_diria=0 iniciando=1 discipulos=1 vida_crista=1');
+    expect(campos('Ana'), 'discurso_tesouros=0 joias=0 o_que_diria=0 iniciando=1 discipulos=1 vida_crista=0');
+    expect(tipoDe('vida_crista').pode(e['Marcos']!), true);
     expect(tipoDe('tesouros').pode(e['Carlos']!), true);
     expect(tipoDe('joias').pode(e['Marcos']!), true);
     expect(tipoDe('iniciando').pode(e['Ana']!), true);
@@ -87,6 +88,22 @@ void main() {
     final semana = await Db.novaSemana(DateTime(2026, 12, 14));
     final r = await designarSemana(semana);
     expect(r.preenchidas, greaterThan(0));
+  });
+
+  test('backup da versão 2.7.0 (banco v12) restaura com "Partes em Nossa vida cristã" ligada', () async {
+    await bancoNovo();
+    await Db.salvarEstudante(comGrupo({'nome': 'Carlos', 'ativo': 1}, 'anciao'));
+    await Db.salvarEstudante(comGrupo({'nome': 'Marcos', 'ativo': 1}, 'servo'));
+    await Db.salvarEstudante(comGrupo({'nome': 'João', 'ativo': 1}, 'irmao'));
+    final atual = jsonDecode(await gerarBackup()) as Map<String, dynamic>;
+    final tabelas = atual['tabelas'] as Map<String, dynamic>;
+    tabelas['estudantes'] = [
+      for (final r in tabelas['estudantes'] as List) {...(r as Map)}..remove('vida_crista'),
+    ];
+    await restaurarBackup(lerBackup(jsonEncode({...atual, 'versao': 12, 'versao_app': '2.7.0'})));
+    final e = {for (final x in await Db.estudantes()) x['nome']: x};
+    expect((e['Carlos']!['vida_crista'], e['Marcos']!['vida_crista'], e['João']!['vida_crista']), (1, 1, 0));
+    expect(tipoDe('vida_crista').pode(e['Marcos']!), true);
   });
 
   test('limpar a semana tira todos os nomes e desfazer devolve', () async {

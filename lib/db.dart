@@ -34,7 +34,7 @@ String? sexoDoGrupo(String? g) => g == null ? null : (g == 'irma' ? 'F' : 'M');
 /// Campos de qualificação do cadastro (colunas de `estudantes`).
 /// `revisita` guarda "Cultivando o interesse"; `crencas` guarda "Explicando suas crenças".
 const camposQualificacao = [
-  'discurso_tesouros', 'joias', 'o_que_diria', 'presidente', 'estudo_congregacao', 'necessidades_locais', 'leitor_estudo',
+  'discurso_tesouros', 'joias', 'o_que_diria', 'vida_crista', 'presidente', 'estudo_congregacao', 'necessidades_locais', 'leitor_estudo',
   'oracao', 'experiente', 'leitura', 'iniciando', 'revisita', 'discipulos', 'crencas', 'ajudante', 'discurso',
 ];
 
@@ -44,6 +44,7 @@ const opcoesPorGrupo = {
     ('discurso_tesouros', 'Discurso em Tesouros'),
     ('joias', 'Joias espirituais'),
     ('o_que_diria', 'O que você diria?'),
+    ('vida_crista', 'Partes em Nossa vida cristã'),
     ('presidente', 'Presidente'),
     ('estudo_congregacao', 'Estudo bíblico de congregação'),
     ('necessidades_locais', 'Necessidades locais'),
@@ -60,6 +61,7 @@ const opcoesPorGrupo = {
     ('discurso_tesouros', 'Discurso em Tesouros'),
     ('joias', 'Joias espirituais'),
     ('o_que_diria', 'O que você diria?'),
+    ('vida_crista', 'Partes em Nossa vida cristã'),
     ('estudo_congregacao', 'Estudo bíblico de congregação'),
     ('leitor_estudo', 'Leitor do estudo bíblico'),
     ('oracao', 'Oração'),
@@ -204,7 +206,7 @@ final tipos = <Tipo>[
   Tipo('ministerio', 'Outra parte do ministério', 'ministerio', salaB: true, pode: _ativo),
   Tipo('o_que_diria', 'O que você diria?', 'ministerio',
       pode: (e) => _designadoCom(e, 'o_que_diria')),
-  Tipo('vida_crista', 'Parte da vida cristã', 'vida_crista', pode: _designado),
+  Tipo('vida_crista', 'Parte da vida cristã', 'vida_crista', pode: (e) => _designadoCom(e, 'vida_crista')),
   Tipo('necessidades', 'Necessidades locais', 'vida_crista',
       pode: (e) => _designadoCom(e, 'necessidades_locais') && e['grupo'] == 'anciao'),
   Tipo('estudo_congregacao', 'Estudo bíblico de congregação', 'vida_crista',
@@ -329,7 +331,7 @@ class Db {
     final dir = await getDatabasesPath();
     db = await openDatabase(
       p.join(dir, 'vida_ministerio.db'),
-      version: 12,
+      version: 13,
       onCreate: (d, _) async {
         await _criarTabelas(d);
         await _migrarV2(d);
@@ -342,6 +344,7 @@ class Db {
         await _migrarV9(d);
         await _migrarV11(d);
         await _migrarV12(d);
+        await _migrarV13(d);
       },
       onUpgrade: (d, antiga, _) async {
         if (antiga < 2) await _migrarV2(d);
@@ -355,6 +358,7 @@ class Db {
         if (antiga < 10) await _migrarV10(d);
         if (antiga < 11) await _migrarV11(d);
         if (antiga < 12) await _migrarV12(d);
+        if (antiga < 13) await _migrarV13(d);
       },
     );
     await carregarConfig();
@@ -435,6 +439,16 @@ class Db {
       d.execute('ALTER TABLE estudantes ADD COLUMN familia TEXT');
 
   /// Diretrizes da designação automática, já com as do exemplo combinado (dá para mudar tudo depois).
+  /// Atribuição "Partes em Nossa vida cristã": antes valia para todo ancião e servo.
+  static Future<void> _migrarV13(Database d) async {
+    await d.execute('ALTER TABLE estudantes ADD COLUMN vida_crista INTEGER DEFAULT 0');
+    await dadosV13(d);
+  }
+
+  /// Parte da v13 que só mexe em dados: também roda ao restaurar um backup mais antigo.
+  static Future<void> dadosV13(DatabaseExecutor d) =>
+      d.execute("UPDATE estudantes SET vida_crista = 1 WHERE grupo IN ('anciao', 'servo')");
+
   /// "Qualificado" vira Discurso em Tesouros, Joias e "O que você diria?"; Iniciando e Discípulos
   /// passam a ser atribuições (todos começam marcados). E as três regras novas de designação.
   static Future<void> _migrarV12(Database d) async {

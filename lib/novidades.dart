@@ -6,9 +6,15 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.7.0';
+const versaoApp = '2.8.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.8.0', '06/12/2026', [
+    'Nova atribuição para anciãos e servos: "Partes em Nossa vida cristã". Só quem tem a caixa marcada recebe as '
+        'partes dessa seção (Necessidades locais e Estudo bíblico continuam com as atribuições próprias).',
+    'Ela começa marcada para todos os anciãos e servos; desmarque quem não deve receber.',
+    'Backups das versões 2.6.0 e 2.7.0 restauram com a caixa já marcada para anciãos e servos.',
+  ]),
   ('2.7.0', '06/12/2026', [
     'Designação automática: botão Salvar no aviso de baixo. O aviso fica aberto até você escolher Salvar ou Desfazer.',
     'Nova regra "Oração conta como designação": quem faz oração não recebe outra parte na semana (já vem ligada).',
