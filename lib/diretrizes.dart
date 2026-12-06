@@ -29,10 +29,18 @@ const tiposDiretriz = [
       'Regra: o presidente da semana não recebe a parte "O que você diria?".'),
   ('grupo_sem_secao', 'Grupo sem partes numa seção',
       'Regra: o grupo escolhido não recebe as partes das seções marcadas (o leitor do estudo bíblico continua).'),
+  ('ajudante_na_parte', 'Ajudante só nas partes que faz',
+      'Regra: no "Faça seu melhor no ministério", só é ajudante numa parte quem tem a atribuição dessa parte '
+          'marcada. Quem está sem "Iniciando conversas" não é ajudante em Iniciando conversas, e assim nas demais. '
+          '"Ajudante" também precisa estar marcado.'),
 ];
 
 /// Diretrizes que são regras: valem sempre que ativas, sem peso; a posição na lista não importa.
-const regrasDiretriz = {'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao'};
+const regrasDiretriz = {'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao', 'ajudante_na_parte'};
+
+/// A regra "Ajudante só nas partes que faz" está ligada.
+Future<bool> ajudanteSoNaParte() async =>
+    (await carregarDiretrizes()).any((d) => d.ativa && d.tipo == 'ajudante_na_parte');
 
 String descricaoTipoDiretriz(String tipo) => tiposDiretriz.firstWhere((t) => t.$1 == tipo).$3;
 
@@ -459,7 +467,7 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
         final dono = porNome[estudante];
         ajudante = escolherParte(
           Vaga(chaveVaga(t, ajudante: true), estudante: estudante, familia: familiaDe(dono)),
-          (e) => podeAjudanteNa(t, dono, e),
+          (e) => podeAjudanteNa(t, dono, e, soNaParte: regra('ajudante_na_parte')),
         );
         if (ajudante == null) vazias.add('$rotulo · ${t.rotuloAjudante.toLowerCase()}');
       }

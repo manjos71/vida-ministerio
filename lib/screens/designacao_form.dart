@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db.dart';
+import '../diretrizes.dart' show ajudanteSoNaParte;
 import 'estudantes.dart' show corGrupo;
 
 class DesignacaoForm extends StatefulWidget {
@@ -29,6 +30,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
   String? _ajudante;
   List<Map<String, Object?>> _estudantes = [];
   Map<String, Ultima> _ultimas = {};
+  bool _soNaParte = false;
 
   @override
   void initState() {
@@ -42,10 +44,12 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
   Future<void> _carregar() async {
     final e = await Db.estudantes();
     final u = await Db.ultimas(ate: widget.semanaData);
+    final so = await ajudanteSoNaParte();
     if (!mounted) return;
     setState(() {
       _estudantes = e;
       _ultimas = u;
+      _soNaParte = so;
     });
   }
 
@@ -66,7 +70,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
   bool _podeEstudante(Map<String, Object?> e) => _tipo.pode(e) && _duplaOk(e, _dados(_ajudante));
 
   bool _podeAjudante(Map<String, Object?> e) =>
-      e['nome'] != _estudante && podeAjudanteNa(_tipo, _dados(_estudante), e);
+      e['nome'] != _estudante && podeAjudanteNa(_tipo, _dados(_estudante), e, soNaParte: _soNaParte);
 
   Future<void> _escolherEstudante() async {
     final nome = await _escolher('Estudante', _podeEstudante);

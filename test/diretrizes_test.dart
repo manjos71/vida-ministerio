@@ -146,7 +146,7 @@ void main() {
   test('designar a semana automaticamente e desfazer', () async {
     await bancoNovo();
     expect((await carregarDiretrizes()).map((d) => d.tipo),
-        ['mais_tempo_parte', 'ciclo', 'nunca_juntos', 'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao']);
+        ['mais_tempo_parte', 'ciclo', 'nunca_juntos', 'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao', 'ajudante_na_parte']);
     for (final (nome, grupo) in [
       ('Carlos', 'anciao'), ('Pedro', 'anciao'), ('Marcos', 'servo'), ('Rui', 'servo'),
       ('João', 'irmao'), ('Lucas', 'irmao'), ('Tiago', 'irmao'),
@@ -244,6 +244,54 @@ void main() {
     expect(['Marcos', 'Rui'], contains(leitor));
   });
 
+  test('regra "ajudante só nas partes que faz": sem a atribuição da parte, não é ajudante nela', () async {
+    final iniciando = tipoDe('iniciando'), cultivando = tipoDe('cultivando');
+    final ana = comGrupo({'nome': 'Ana', 'ativo': 1}, 'irma')..['experiente'] = 1;
+    final bia = comGrupo({'nome': 'Bia', 'ativo': 1}, 'irma')..['iniciando'] = 0;
+    expect(podeAjudanteNa(iniciando, ana, bia), true); // regra desligada: só olha "Ajudante"
+    expect(podeAjudanteNa(iniciando, ana, bia, soNaParte: true), false);
+    expect(podeAjudanteNa(cultivando, ana, bia, soNaParte: true), true);
+    // O leitor do estudo bíblico não muda.
+    final rui = comGrupo({'nome': 'Rui', 'ativo': 1}, 'servo')..['iniciando'] = 0;
+    expect(podeAjudanteNa(tipoDe('estudo_congregacao'), null, rui, soNaParte: true), true);
+
+    await bancoNovo();
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('João', 'irmao'), ('Ana', 'irma'), ('Bia', 'irma'), ('Clara', 'irma')]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo)..['experiente'] = 1);
+    }
+    // Bia e Clara só ajudam: Bia sem Iniciando conversas, Clara sem Cultivando o interesse.
+    for (final (nome, campo) in [('Bia', 'iniciando'), ('Clara', 'revisita')]) {
+      final e = (await Db.estudantes()).firstWhere((e) => e['nome'] == nome);
+      await Db.salvarEstudante({...e, campo: 0});
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    await Db.db.delete('partes', where: "semana_id = ? AND tipo = 'discipulos'", whereArgs: [semana]);
+    Future<Map<String, Object?>> ajudantes() async {
+      final tipoDaParte = {for (final p in await Db.partes(semana)) p['id']: p['tipo']};
+      return {
+        for (final d in await Db.designacoesDaSemana(semana))
+          if (d['ajudante'] != null) tipoDaParte[d['parte_id']] as String: d['ajudante'],
+      };
+    }
+
+    await designarSemana(semana);
+    var a = await ajudantes();
+    expect(a['iniciando'], isNot('Bia'));
+    expect(a['cultivando'], isNot('Clara'));
+
+    // Desligada, a atribuição da parte não conta para o ajudante.
+    await desligar('ajudante_na_parte');
+    var viuBia = false, viuClara = false;
+    for (var i = 0; i < 6 && !(viuBia && viuClara); i++) {
+      await limparSemana(semana);
+      await designarSemana(semana);
+      a = await ajudantes();
+      viuBia |= a['iniciando'] == 'Bia';
+      viuClara |= a['cultivando'] == 'Clara';
+    }
+    expect(viuBia || viuClara, true);
+  });
+
   test('"O que você diria?": ancião ou servo com a atribuição; presidente só sem a regra', () async {
     expect(tipoDaParte(4, 'ministerio', 'O que você diria?'), 'o_que_diria');
     final t = tipoDe('o_que_diria');
@@ -280,7 +328,7 @@ void main() {
   });
 
   testWidgets('diretrizes: arrastar pelo ≡ troca a prioridade', (tester) async {
-    tester.view.physicalSize = const Size(1340, 800);
+    tester.view.physicalSize = const Size(1340, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.runAsync(bancoNovo);
@@ -289,7 +337,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final alca = find.byIcon(Icons.drag_handle);
-    expect(alca, findsNWidgets(6));
+    expect(alca, findsNWidgets(7));
     final g = await tester.startGesture(tester.getCenter(alca.first));
     await tester.pump(const Duration(milliseconds: 100));
     for (var i = 0; i < 10; i++) {

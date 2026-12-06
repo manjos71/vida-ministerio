@@ -75,6 +75,7 @@ Future<void> restaurarBackup(Backup b) async {
     // Backup de versão antiga: as conversões de dados das versões seguintes.
     if (b.versao < 12) await Db.dadosV12(t);
     if (b.versao < 13) await Db.dadosV13(t);
+    if (b.versao < 14) await Db.dadosV14(t);
   });
   await Db.carregarConfig();
   Db.estudantesAlterados.value++;

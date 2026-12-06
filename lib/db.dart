@@ -107,11 +107,14 @@ bool podeLeitor(Map<String, Object?> e) => _com(e, 'leitor_estudo') && e['grupo'
 
 /// Quem pode ser o ajudante (ou o leitor, no estudo de congregação) da parte do tipo [t],
 /// junto com [estudante] (null se ainda não escolhido).
-bool podeAjudanteNa(Tipo t, Map<String, Object?>? estudante, Map<String, Object?> e) {
+/// Com [soNaParte] (regra "Ajudante só nas partes que faz"), no "Faça seu melhor no ministério"
+/// o ajudante também precisa ter a atribuição da parte (sem Iniciando conversas, não ajuda nela).
+bool podeAjudanteNa(Tipo t, Map<String, Object?>? estudante, Map<String, Object?> e, {bool soNaParte = false}) {
   if (!t.temAjudante || e['ativo'] != 1 || e['grupo'] == null) return false;
   if (estudante != null && e['nome'] == estudante['nome']) return false;
   if (t.rotuloAjudante == 'Leitor') return podeLeitor(e);
   if (e['ajudante'] != 1) return false;
+  if (soNaParte && t.secao == 'ministerio' && !t.pode(e)) return false;
   final sexoEstudante = sexoDoGrupo(estudante?['grupo'] as String?);
   return (sexoEstudante == null || sexoDoGrupo(e['grupo'] as String?) == sexoEstudante || mesmaFamilia(estudante, e)) &&
       duplaPermitida(estudante, e);
@@ -331,7 +334,7 @@ class Db {
     final dir = await getDatabasesPath();
     db = await openDatabase(
       p.join(dir, 'vida_ministerio.db'),
-      version: 13,
+      version: 14,
       onCreate: (d, _) async {
         await _criarTabelas(d);
         await _migrarV2(d);
@@ -345,6 +348,7 @@ class Db {
         await _migrarV11(d);
         await _migrarV12(d);
         await _migrarV13(d);
+        await dadosV14(d);
       },
       onUpgrade: (d, antiga, _) async {
         if (antiga < 2) await _migrarV2(d);
@@ -359,6 +363,7 @@ class Db {
         if (antiga < 11) await _migrarV11(d);
         if (antiga < 12) await _migrarV12(d);
         if (antiga < 13) await _migrarV13(d);
+        if (antiga < 14) await dadosV14(d);
       },
     );
     await carregarConfig();
@@ -439,6 +444,21 @@ class Db {
       d.execute('ALTER TABLE estudantes ADD COLUMN familia TEXT');
 
   /// Diretrizes da designação automática, já com as do exemplo combinado (dá para mudar tudo depois).
+  /// Regra "Ajudante só nas partes que faz" (já ligada). Só dados: também roda ao restaurar backup antigo.
+  static Future<void> dadosV14(DatabaseExecutor d) =>
+      _semearRegras(d, [('ajudante_na_parte', 'Ajudante só nas partes que faz', null, <String>[])]);
+
+  /// Acrescenta no fim da lista as regras que ainda não existem, ligadas.
+  static Future<void> _semearRegras(DatabaseExecutor d, List<(String, String, String?, List<String>)> regras) async {
+    final ordem = (await d.rawQuery('SELECT COALESCE(MAX(ordem), -1) + 1 AS o FROM diretrizes')).first['o'] as int;
+    for (var i = 0; i < regras.length; i++) {
+      final (tipo, nome, grupo, etapas) = regras[i];
+      if ((await d.query('diretrizes', where: 'tipo = ?', whereArgs: [tipo])).isNotEmpty) continue;
+      await d.insert('diretrizes',
+          {'ordem': ordem + i, 'tipo': tipo, 'nome': nome, 'ativa': 1, 'etapas': jsonEncode(etapas), 'grupo': grupo});
+    }
+  }
+
   /// Atribuição "Partes em Nossa vida cristã": antes valia para todo ancião e servo.
   static Future<void> _migrarV13(Database d) async {
     await d.execute('ALTER TABLE estudantes ADD COLUMN vida_crista INTEGER DEFAULT 0');
@@ -466,18 +486,11 @@ class Db {
     await d.execute("UPDATE estudantes SET discurso_tesouros = COALESCE(qualificado, 0), joias = 1, "
         "o_que_diria = CASE WHEN COALESCE(qualificado, 0) = 1 OR (grupo = 'anciao' AND presidente = 1) THEN 1 ELSE 0 END "
         "WHERE grupo IN ('anciao', 'servo')");
-    final ordem = (await d.rawQuery('SELECT COALESCE(MAX(ordem), -1) + 1 AS o FROM diretrizes')).first['o'] as int;
-    final regras = [
+    await _semearRegras(d, [
       ('oracao_exclusiva', 'Oração conta como designação', null, <String>[]),
       ('presidente_sem_diria', 'Presidente não faz "O que você diria?"', null, <String>[]),
       ('grupo_sem_secao', 'Servos sem partes em Nossa vida cristã', 'servo', ['vida_crista']),
-    ];
-    for (var i = 0; i < regras.length; i++) {
-      final (tipo, nome, grupo, etapas) = regras[i];
-      if ((await d.query('diretrizes', where: 'tipo = ?', whereArgs: [tipo])).isNotEmpty) continue;
-      await d.insert('diretrizes',
-          {'ordem': ordem + i, 'tipo': tipo, 'nome': nome, 'ativa': 1, 'etapas': jsonEncode(etapas), 'grupo': grupo});
-    }
+    ]);
   }
 
   static Future<void> _migrarV11(Database d) => d.execute('ALTER TABLE diretrizes ADD COLUMN grupo TEXT');

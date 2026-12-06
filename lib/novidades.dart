@@ -6,9 +6,17 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.9.0';
+const versaoApp = '2.10.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.10.0', '06/12/2026', [
+    'Nova regra "Ajudante só nas partes que faz" (já vem ligada): no "Faça seu melhor no ministério", '
+        'quem está com Iniciando conversas desmarcado também não é ajudante em Iniciando conversas. '
+        'O mesmo vale para Cultivando o interesse, Fazendo discípulos e Explicando suas crenças.',
+    'Vale na designação automática, na lista de ajudantes e no botão "Próximo da lista".',
+    'A regra fica em Instruções → Diretrizes, com o ícone ⚖, e pode ser desligada.',
+    'Backups de versões anteriores restauram com a regra já ligada.',
+  ]),
   ('2.9.0', '06/12/2026', [
     'Na semana, os botões Desfazer (seta) e Salvar (disquete) ficam no topo, ao lado da designação automática.',
     'O Desfazer vale para tudo o que muda as designações da semana: designação automática, escolha de uma parte, '

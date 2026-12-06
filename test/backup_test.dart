@@ -82,7 +82,7 @@ void main() {
     expect(tipoDe('joias').pode(e['Marcos']!), true);
     expect(tipoDe('iniciando').pode(e['Ana']!), true);
     // As três regras novas entram junto.
-    expect((await carregarDiretrizes()).where((d) => regrasDiretriz.contains(d.tipo)).length, 3);
+    expect((await carregarDiretrizes()).where((d) => regrasDiretriz.contains(d.tipo)).length, 4);
 
     // E a designação automática funciona com os dados restaurados.
     final semana = await Db.novaSemana(DateTime(2026, 12, 14));
@@ -104,6 +104,18 @@ void main() {
     final e = {for (final x in await Db.estudantes()) x['nome']: x};
     expect((e['Carlos']!['vida_crista'], e['Marcos']!['vida_crista'], e['João']!['vida_crista']), (1, 1, 0));
     expect(tipoDe('vida_crista').pode(e['Marcos']!), true);
+  });
+
+  test('backup da 2.9.0 (banco v13) restaura com a regra "Ajudante só nas partes que faz" ligada', () async {
+    await bancoNovo();
+    final atual = jsonDecode(await gerarBackup()) as Map<String, dynamic>;
+    final tabelas = atual['tabelas'] as Map<String, dynamic>;
+    tabelas['diretrizes'] = [
+      for (final r in tabelas['diretrizes'] as List) if ((r as Map)['tipo'] != 'ajudante_na_parte') r,
+    ];
+    await restaurarBackup(lerBackup(jsonEncode({...atual, 'versao': 13, 'versao_app': '2.9.0'})));
+    expect(await ajudanteSoNaParte(), true);
+    expect((await carregarDiretrizes()).where((d) => d.tipo == 'ajudante_na_parte').length, 1);
   });
 
   test('limpar a semana tira todos os nomes; a foto da semana desfaz passo a passo', () async {
