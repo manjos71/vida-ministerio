@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +41,52 @@ void main() {
     expect(() => lerBackup('não é json'), throwsA(isA<BackupErro>()));
     final futuro = lerBackup(texto.replaceFirst(RegExp(r'"versao":\d+'), '"versao":999'));
     expect(() => restaurarBackup(futuro), throwsA(isA<BackupErro>()));
+  });
+
+  test('backup da versão 2.6.0 (banco v11) restaura na versão nova com as atribuições convertidas', () async {
+    await bancoNovo();
+    // Monta um backup como a 2.6.0 gravava: sem as colunas e regras da v12, com "Qualificado".
+    final atual = jsonDecode(await gerarBackup()) as Map<String, dynamic>;
+    final novas = {'discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos'};
+    Map<String, Object?> estudante(String nome, String grupo, int qualificado, {int presidente = 0}) => {
+          for (final e in comGrupo({'nome': nome, 'ativo': 1}, grupo).entries)
+            if (!novas.contains(e.key)) e.key: e.value,
+          'sexo': grupo == 'irma' ? 'F' : 'M',
+          'qualificado': qualificado,
+          'presidente': presidente,
+        };
+    final tabelas = atual['tabelas'] as Map<String, dynamic>;
+    tabelas['estudantes'] = [
+      estudante('Carlos', 'anciao', 1, presidente: 1),
+      estudante('Pedro', 'anciao', 0, presidente: 1),
+      estudante('Marcos', 'servo', 0),
+      estudante('Ana', 'irma', 0),
+    ];
+    tabelas['diretrizes'] = [
+      for (final d in tabelas['diretrizes'] as List)
+        if (!regrasDiretriz.contains((d as Map)['tipo'])) d,
+    ];
+    final antigo = jsonEncode({...atual, 'versao': 11, 'versao_app': '2.6.0'});
+
+    await restaurarBackup(lerBackup(antigo));
+    final e = {for (final x in await Db.estudantes()) x['nome']: x};
+    String campos(String n) => [for (final c in novas) '$c=${e[n]![c]}'].join(' ');
+    // Qualificado → Discurso em Tesouros; Joias para todo ancião/servo; "O que você diria?" para
+    // qualificado ou presidente; Iniciando e Discípulos ligados para todos.
+    expect(campos('Carlos'), 'discurso_tesouros=1 joias=1 o_que_diria=1 iniciando=1 discipulos=1');
+    expect(campos('Pedro'), 'discurso_tesouros=0 joias=1 o_que_diria=1 iniciando=1 discipulos=1');
+    expect(campos('Marcos'), 'discurso_tesouros=0 joias=1 o_que_diria=0 iniciando=1 discipulos=1');
+    expect(campos('Ana'), 'discurso_tesouros=0 joias=0 o_que_diria=0 iniciando=1 discipulos=1');
+    expect(tipoDe('tesouros').pode(e['Carlos']!), true);
+    expect(tipoDe('joias').pode(e['Marcos']!), true);
+    expect(tipoDe('iniciando').pode(e['Ana']!), true);
+    // As três regras novas entram junto.
+    expect((await carregarDiretrizes()).where((d) => regrasDiretriz.contains(d.tipo)).length, 3);
+
+    // E a designação automática funciona com os dados restaurados.
+    final semana = await Db.novaSemana(DateTime(2026, 12, 14));
+    final r = await designarSemana(semana);
+    expect(r.preenchidas, greaterThan(0));
   });
 
   test('limpar a semana tira todos os nomes e desfazer devolve', () async {

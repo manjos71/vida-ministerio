@@ -12,6 +12,12 @@ const ciclo = ['iniciando', 'ajudante', 'cultivando', 'ajudante', 'discipulos', 
 
 List<Evento> passos(List<String> chaves) => [for (var i = 0; i < chaves.length; i++) Evento('2026-0${i + 1}-01', chaves[i])];
 
+Future<void> desligar(String tipo) async {
+  for (final d in await carregarDiretrizes()) {
+    if (d.tipo == tipo) await salvarDiretriz(d.copiar(ativa: false));
+  }
+}
+
 Future<void> bancoNovo() async {
   sqfliteFfiInit();
   databaseFactory = databaseFactoryFfi;
@@ -89,7 +95,9 @@ void main() {
     expect(partes, containsAll(['tesouros', 'joias', 'vida_crista', 'estudo_congregacao', 'o_que_diria']));
     expect(partes, isNot(contains('iniciando')));
     final carlos = comGrupo({'nome': 'Carlos', 'ativo': 1}, 'anciao');
-    final marcos = comGrupo({'nome': 'Marcos', 'ativo': 1}, 'servo')..['qualificado'] = 0;
+    final marcos = comGrupo({'nome': 'Marcos', 'ativo': 1}, 'servo')
+      ..['discurso_tesouros'] = 0
+      ..['o_que_diria'] = 0;
     final hc = passos(['tesouros', 'tesouros', 'joias', 'vida_crista', 'estudo_congregacao', 'o_que_diria', 'necessidades']);
     expect(vezesAMais(partes, 'tesouros', carlos, hc), 1);
     expect(vezesAMais(partes, 'joias', carlos, hc), 0);
@@ -137,7 +145,8 @@ void main() {
 
   test('designar a semana automaticamente e desfazer', () async {
     await bancoNovo();
-    expect((await carregarDiretrizes()).map((d) => d.tipo), ['mais_tempo_parte', 'ciclo', 'nunca_juntos']);
+    expect((await carregarDiretrizes()).map((d) => d.tipo),
+        ['mais_tempo_parte', 'ciclo', 'nunca_juntos', 'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao']);
     for (final (nome, grupo) in [
       ('Carlos', 'anciao'), ('Pedro', 'anciao'), ('Marcos', 'servo'), ('Rui', 'servo'),
       ('João', 'irmao'), ('Lucas', 'irmao'), ('Tiago', 'irmao'),
@@ -181,6 +190,7 @@ void main() {
     }
     final semana = await Db.novaSemana(DateTime(2026, 12, 7));
     await Db.salvarFuncaoSemana(semana, 'oracao_inicial', 'João');
+    await desligar('oracao_exclusiva');
     await designarSemana(semana);
 
     final leitura = (await Db.partes(semana)).firstWhere((p) => p['tipo'] == 'leitura');
@@ -194,25 +204,78 @@ void main() {
     expect(s['oracao_final'], isNot('João'));
   });
 
-  test('"O que você diria?": ancião ou servo qualificado, de preferência o presidente', () async {
+  test('regra "oração conta como designação": quem ora não tem parte, e quem tem parte não ora', () async {
+    await bancoNovo();
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('João', 'irmao'), ('Lucas', 'irmao')]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    await Db.salvarFuncaoSemana(semana, 'oracao_inicial', 'João');
+    await designarSemana(semana);
+
+    final s = (await Db.semana(semana))!;
+    final comParte = {
+      for (final d in await Db.designacoesDaSemana(semana)) ...[d['estudante'], d['ajudante']],
+    }..remove(null);
+    expect(comParte, isNot(contains('João')));
+    expect(comParte, contains('Lucas')); // a leitura fica com o outro irmão
+    if (s['oracao_final'] != null) expect(comParte, isNot(contains(s['oracao_final'])));
+  });
+
+  test('regra "servos sem partes em Nossa vida cristã"', () async {
+    await bancoNovo();
+    for (final (nome, grupo) in [
+      ('Carlos', 'anciao'), ('Pedro', 'anciao'), ('André', 'anciao'), ('Paulo', 'anciao'),
+      ('Marcos', 'servo'), ('Rui', 'servo'),
+    ]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
+    }
+    final semana = await Db.novaSemana(DateTime(2026, 12, 7));
+    await Db.db.delete('partes', where: "semana_id = ? AND tipo IN ('iniciando', 'cultivando', 'discipulos')", whereArgs: [semana]);
+    await designarSemana(semana);
+    final partes = {for (final p in await Db.partes(semana)) p['id']: tipoDe(p['tipo'] as String)};
+    for (final d in await Db.designacoesDaSemana(semana)) {
+      if (partes[d['parte_id']]!.secao == 'vida_crista') expect(d['estudante'], isNot(anyOf('Marcos', 'Rui')));
+    }
+    // O leitor do estudo bíblico continua podendo ser servo.
+    final estudo = partes.entries.firstWhere((e) => e.value.id == 'estudo_congregacao').key;
+    final leitor = (await Db.designacoesDaSemana(semana)).firstWhere((d) => d['parte_id'] == estudo)['ajudante'];
+    expect(['Marcos', 'Rui'], contains(leitor));
+  });
+
+  test('"O que você diria?": ancião ou servo com a atribuição; presidente só sem a regra', () async {
     expect(tipoDaParte(4, 'ministerio', 'O que você diria?'), 'o_que_diria');
     final t = tipoDe('o_que_diria');
     expect(t.pode(comGrupo({'nome': 'S', 'ativo': 1}, 'servo')), true);
-    expect(t.pode(comGrupo({'nome': 'S', 'ativo': 1}, 'servo')..['qualificado'] = 0), false);
+    expect(t.pode(comGrupo({'nome': 'S', 'ativo': 1}, 'servo')..['o_que_diria'] = 0), false);
     expect(t.pode(comGrupo({'nome': 'J', 'ativo': 1}, 'irmao')), false);
     expect(partesMinisterio.map((p) => p.$1), isNot(contains('o_que_diria')));
 
     await bancoNovo();
-    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('Marcos', 'servo')]) {
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('André', 'anciao'), ('Marcos', 'servo')]) {
       await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo));
     }
     final semana = await Db.novaSemana(DateTime(2026, 12, 7));
     final p = (await Db.partes(semana)).firstWhere((p) => p['tipo'] == 'cultivando');
     await Db.db.update('partes', {'tipo': 'o_que_diria', 'tema': 'O que você diria?'}, where: 'id = ?', whereArgs: [p['id']]);
-    await designarSemana(semana);
-    final s = (await Db.semana(semana))!;
-    final des = await Db.designacoesDaSemana(semana);
-    expect(des.firstWhere((d) => d['parte_id'] == p['id'])['estudante'], s['presidente']);
+    await Db.db.delete('partes', where: "semana_id = ? AND tipo IN ('iniciando', 'discipulos')", whereArgs: [semana]);
+    Future<(Object?, Object?)> designar() async {
+      await designarSemana(semana);
+      final s = (await Db.semana(semana))!;
+      final des = await Db.designacoesDaSemana(semana);
+      return (des.firstWhere((d) => d['parte_id'] == p['id'])['estudante'], s['presidente']);
+    }
+
+    // Com a regra (ativa desde a instalação): o presidente não faz.
+    var (diria, presidente) = await designar();
+    expect(diria, isNotNull);
+    expect(diria, isNot(presidente));
+
+    // Sem a regra: num empate, vai para o presidente.
+    await limparSemana(semana);
+    await desligar('presidente_sem_diria');
+    (diria, presidente) = await designar();
+    expect(diria, presidente);
   });
 
   testWidgets('diretrizes: arrastar pelo ≡ troca a prioridade', (tester) async {
@@ -225,7 +288,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final alca = find.byIcon(Icons.drag_handle);
-    expect(alca, findsNWidgets(3));
+    expect(alca, findsNWidgets(6));
     final g = await tester.startGesture(tester.getCenter(alca.first));
     await tester.pump(const Duration(milliseconds: 100));
     for (var i = 0; i < 10; i++) {

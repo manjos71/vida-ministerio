@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../diretrizes.dart';
+import '../db.dart' show nomeSecao, secoes;
 
 /// Diretrizes da designação automática, em ordem de prioridade. Arrasta-se pelo "≡" para
 /// trocar de lugar, como numa playlist.
@@ -42,7 +43,10 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
     String desc(String tipo) => descricaoTipoDiretriz(tipo);
     final opcoes = <(String, String, Diretriz)>[
       for (final t in tiposDiretriz)
-        if (!{'menos_fez', 'ciclo'}.contains(t.$1)) (t.$2, t.$3, Diretriz(tipo: t.$1, nome: t.$2)),
+        if (!{'menos_fez', 'ciclo', 'grupo_sem_secao'}.contains(t.$1)) (t.$2, t.$3, Diretriz(tipo: t.$1, nome: t.$2)),
+      ('Grupo sem partes numa seção', desc('grupo_sem_secao'),
+          const Diretriz(tipo: 'grupo_sem_secao', nome: 'Servos sem partes em Nossa vida cristã', grupo: 'servo',
+              etapas: ['vida_crista'])),
       ('Balanceamento de partes — estudantes', 'Equilibra as partes do "Faça seu melhor no ministério".',
           Diretriz(tipo: 'menos_fez', nome: 'Balanceamento de partes', etapas: [for (final p in partesMinisterio) p.$1])),
       ('Balanceamento de partes — anciãos', 'Só entre anciãos: Tesouros, Joias, Vida cristã, Necessidades locais, '
@@ -102,6 +106,8 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
     return switch (d.tipo) {
       'ciclo' => '$quem${d.etapas.map(nomeEtapa).join(' → ')} → volta ao início',
       'menos_fez' => '${quem}prioridade na parte que menos fez entre: ${d.etapas.map(nomeEtapa).join(', ')}',
+      'grupo_sem_secao' => 'Regra: ${nomeGrupoDiretriz(d.grupo).toLowerCase()} não recebem partes em '
+          '${d.etapas.map(nomeSecao).join(', ')} (o leitor do estudo bíblico continua).',
       _ => descricaoTipoDiretriz(d.tipo),
     };
   }
@@ -131,7 +137,8 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
                     child: Text(
                       'Em Semanas, "Designar automaticamente" preenche as vagas vazias com quem está apto pelo cadastro '
                       'e ainda não está na semana, escolhendo pelas diretrizes ativas. A de cima tem mais prioridade: '
-                      'pesa o dobro da seguinte. Arraste pelo ≡ para mudar a ordem.',
+                      'pesa o dobro da seguinte. As regras (⚖) valem sempre que ativas, em qualquer posição. '
+                      'Arraste pelo ≡ para mudar a ordem.',
                       style: tt.bodySmall,
                     ),
                   ),
@@ -147,7 +154,10 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
                         leading: CircleAvatar(
                           radius: 16,
                           backgroundColor: d.ativa ? cs.primaryContainer : cs.surfaceContainerHighest,
-                          child: Text('${i + 1}', style: const TextStyle(fontSize: 13)),
+                          child: regrasDiretriz.contains(d.tipo)
+                              ? const Icon(Icons.gavel, size: 16)
+                              : Text('${l.take(i + 1).where((x) => !regrasDiretriz.contains(x.tipo)).length}',
+                                  style: const TextStyle(fontSize: 13)),
                         ),
                         title: Text(d.nome, style: d.ativa ? null : TextStyle(color: cs.outline)),
                         subtitle: Text(_descricao(d), style: d.ativa ? null : TextStyle(color: cs.outline)),
@@ -200,7 +210,12 @@ class _EditorDiretrizState extends State<_EditorDiretriz> {
 
   bool get _menosFez => widget.inicial.tipo == 'menos_fez';
 
-  bool get _valido => _nome.text.trim().isNotEmpty && (!(_ciclo || _menosFez) || _etapas.length >= 2);
+  bool get _semSecao => widget.inicial.tipo == 'grupo_sem_secao';
+
+  bool get _valido =>
+      _nome.text.trim().isNotEmpty &&
+      (!(_ciclo || _menosFez) || _etapas.length >= 2) &&
+      (!_semSecao || (_grupo != null && _etapas.isNotEmpty));
 
   @override
   void dispose() {
@@ -224,24 +239,38 @@ class _EditorDiretrizState extends State<_EditorDiretriz> {
               decoration: const InputDecoration(labelText: 'Nome'),
               onChanged: (_) => setState(() {}),
             ),
-            if (_ciclo || _menosFez) ...[
+            if (_ciclo || _menosFez || _semSecao) ...[
               const SizedBox(height: 16),
-              Text('Vale para', style: tt.titleSmall),
+              Text(_semSecao ? 'Grupo' : 'Vale para', style: tt.titleSmall),
               const SizedBox(height: 8),
               SegmentedButton<String?>(
                 segments: [
-                  for (final g in const [null, 'anciao', 'servo'])
+                  for (final g in _semSecao ? const ['anciao', 'servo'] : const [null, 'anciao', 'servo'])
                     ButtonSegment(value: g, label: Text(nomeGrupoDiretriz(g))),
                 ],
                 selected: {_grupo},
-                onSelectionChanged: (s) => setState(() => _grupo = s.first),
+                emptySelectionAllowed: _semSecao,
+                onSelectionChanged: (s) => setState(() => _grupo = s.firstOrNull),
               ),
-              if (_grupo != null)
+              if (_grupo != null && !_semSecao)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text('Só compara os ${nomeGrupoDiretriz(_grupo).toLowerCase()} entre si; '
                       'os demais nem ganham nem perdem com esta diretriz.', style: tt.bodySmall),
                 ),
+            ],
+            if (_semSecao) ...[
+              const SizedBox(height: 16),
+              Text('Sem partes nas seções', style: tt.titleSmall),
+              const SizedBox(height: 8),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final (id, nome) in secoes)
+                  FilterChip(
+                    label: Text(nome),
+                    selected: _etapas.contains(id),
+                    onSelected: (v) => setState(() => v ? _etapas.add(id) : _etapas.remove(id)),
+                  ),
+              ]),
             ],
             if (_menosFez) ...[
               const SizedBox(height: 16),

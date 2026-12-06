@@ -214,11 +214,24 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
       r.preenchidas == 0 ? 'Nenhuma vaga preenchida' : '${r.preenchidas} designação(ões) feitas pelas diretrizes',
       if (r.semCandidato.isNotEmpty) 'ninguém apto e livre para: ${r.semCandidato.join('; ')}',
     ].join(' · ');
-    ScaffoldMessenger.of(context)
+    final mensageiro = ScaffoldMessenger.of(context);
+    mensageiro
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(
-        content: Text(msg),
-        duration: const Duration(seconds: 8),
+        // Fica aberto até escolher: Salvar mantém o que foi feito, Desfazer volta como estava.
+        duration: r.preenchidas == 0 ? const Duration(seconds: 8) : const Duration(days: 1),
+        content: Row(children: [
+          Expanded(child: Text(msg)),
+          if (r.preenchidas > 0)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: FilledButton.icon(
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Salvar'),
+                onPressed: mensageiro.hideCurrentSnackBar,
+              ),
+            ),
+        ]),
         action: r.preenchidas == 0
             ? null
             : SnackBarAction(

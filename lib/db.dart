@@ -34,36 +34,47 @@ String? sexoDoGrupo(String? g) => g == null ? null : (g == 'irma' ? 'F' : 'M');
 /// Campos de qualificação do cadastro (colunas de `estudantes`).
 /// `revisita` guarda "Cultivando o interesse"; `crencas` guarda "Explicando suas crenças".
 const camposQualificacao = [
-  'qualificado', 'presidente', 'estudo_congregacao', 'necessidades_locais', 'leitor_estudo', 'oracao', 'experiente', 'leitura', 'revisita', 'crencas', 'ajudante', 'discurso',
+  'discurso_tesouros', 'joias', 'o_que_diria', 'presidente', 'estudo_congregacao', 'necessidades_locais', 'leitor_estudo',
+  'oracao', 'experiente', 'leitura', 'iniciando', 'revisita', 'discipulos', 'crencas', 'ajudante', 'discurso',
 ];
 
 /// Opções disponíveis para cada grupo (além de "Ativo(a)", comum a todos).
 const opcoesPorGrupo = {
   'anciao': [
-    ('qualificado', 'Qualificado'),
+    ('discurso_tesouros', 'Discurso em Tesouros'),
+    ('joias', 'Joias espirituais'),
+    ('o_que_diria', 'O que você diria?'),
     ('presidente', 'Presidente'),
     ('estudo_congregacao', 'Estudo bíblico de congregação'),
     ('necessidades_locais', 'Necessidades locais'),
     ('leitor_estudo', 'Leitor do estudo bíblico'),
     ('oracao', 'Oração'),
+    ('iniciando', 'Iniciando conversas'),
     ('revisita', 'Cultivando o interesse'),
+    ('discipulos', 'Fazendo discípulos'),
     ('crencas', 'Explicando suas crenças'),
     ('ajudante', 'Ajudante'),
     ('discurso', 'Discurso'),
   ],
   'servo': [
-    ('qualificado', 'Qualificado'),
+    ('discurso_tesouros', 'Discurso em Tesouros'),
+    ('joias', 'Joias espirituais'),
+    ('o_que_diria', 'O que você diria?'),
     ('estudo_congregacao', 'Estudo bíblico de congregação'),
     ('leitor_estudo', 'Leitor do estudo bíblico'),
     ('oracao', 'Oração'),
+    ('iniciando', 'Iniciando conversas'),
     ('revisita', 'Cultivando o interesse'),
+    ('discipulos', 'Fazendo discípulos'),
     ('crencas', 'Explicando suas crenças'),
     ('ajudante', 'Ajudante'),
     ('discurso', 'Discurso'),
   ],
   'irma': [
     ('experiente', 'Experiente'),
+    ('iniciando', 'Iniciando conversas'),
     ('revisita', 'Cultivando o interesse'),
+    ('discipulos', 'Fazendo discípulos'),
     ('crencas', 'Explicando suas crenças'),
     ('ajudante', 'Ajudante'),
   ],
@@ -72,7 +83,9 @@ const opcoesPorGrupo = {
     ('leitura', 'Leitura da Bíblia'),
     ('leitor_estudo', 'Leitor do estudo bíblico'),
     ('oracao', 'Oração'),
+    ('iniciando', 'Iniciando conversas'),
     ('revisita', 'Cultivando o interesse'),
+    ('discipulos', 'Fazendo discípulos'),
     ('crencas', 'Explicando suas crenças'),
     ('ajudante', 'Ajudante'),
     ('discurso', 'Discurso'),
@@ -175,20 +188,22 @@ class Tipo {
 }
 
 final tipos = <Tipo>[
-  Tipo('tesouros', 'Discurso (Tesouros)', 'tesouros', pode: (e) => _designadoCom(e, 'qualificado')),
-  Tipo('joias', 'Joias espirituais', 'tesouros', pode: _designado),
+  Tipo('tesouros', 'Discurso (Tesouros)', 'tesouros', pode: (e) => _designadoCom(e, 'discurso_tesouros')),
+  Tipo('joias', 'Joias espirituais', 'tesouros', pode: (e) => _designadoCom(e, 'joias')),
   Tipo('leitura', 'Leitura da Bíblia', 'tesouros',
       salaB: true, pode: (e) => _ativo(e) && e['grupo'] == 'irmao' && e['leitura'] == 1),
-  Tipo('iniciando', 'Iniciando conversas', 'ministerio', salaB: true, temAjudante: true, pode: _ativo),
+  Tipo('iniciando', 'Iniciando conversas', 'ministerio',
+      salaB: true, temAjudante: true, pode: (e) => _com(e, 'iniciando')),
   Tipo('cultivando', 'Cultivando o interesse', 'ministerio',
       salaB: true, temAjudante: true, pode: (e) => _com(e, 'revisita')),
-  Tipo('discipulos', 'Fazendo discípulos', 'ministerio', salaB: true, temAjudante: true, pode: _ativo),
+  Tipo('discipulos', 'Fazendo discípulos', 'ministerio',
+      salaB: true, temAjudante: true, pode: (e) => _com(e, 'discipulos')),
   Tipo('crencas', 'Explicando suas crenças', 'ministerio',
       salaB: true, temAjudante: true, pode: (e) => _com(e, 'crencas')),
   Tipo('discurso', 'Discurso', 'ministerio', salaB: true, pode: (e) => _com(e, 'discurso')),
   Tipo('ministerio', 'Outra parte do ministério', 'ministerio', salaB: true, pode: _ativo),
   Tipo('o_que_diria', 'O que você diria?', 'ministerio',
-      pode: (e) => _designadoCom(e, 'qualificado') || podePresidente(e)),
+      pode: (e) => _designadoCom(e, 'o_que_diria')),
   Tipo('vida_crista', 'Parte da vida cristã', 'vida_crista', pode: _designado),
   Tipo('necessidades', 'Necessidades locais', 'vida_crista',
       pode: (e) => _designadoCom(e, 'necessidades_locais') && e['grupo'] == 'anciao'),
@@ -314,7 +329,7 @@ class Db {
     final dir = await getDatabasesPath();
     db = await openDatabase(
       p.join(dir, 'vida_ministerio.db'),
-      version: 11,
+      version: 12,
       onCreate: (d, _) async {
         await _criarTabelas(d);
         await _migrarV2(d);
@@ -326,6 +341,7 @@ class Db {
         await _migrarV8(d);
         await _migrarV9(d);
         await _migrarV11(d);
+        await _migrarV12(d);
       },
       onUpgrade: (d, antiga, _) async {
         if (antiga < 2) await _migrarV2(d);
@@ -338,6 +354,7 @@ class Db {
         if (antiga < 9) await _migrarV9(d);
         if (antiga < 10) await _migrarV10(d);
         if (antiga < 11) await _migrarV11(d);
+        if (antiga < 12) await _migrarV12(d);
       },
     );
     await carregarConfig();
@@ -418,6 +435,37 @@ class Db {
       d.execute('ALTER TABLE estudantes ADD COLUMN familia TEXT');
 
   /// Diretrizes da designação automática, já com as do exemplo combinado (dá para mudar tudo depois).
+  /// "Qualificado" vira Discurso em Tesouros, Joias e "O que você diria?"; Iniciando e Discípulos
+  /// passam a ser atribuições (todos começam marcados). E as três regras novas de designação.
+  static Future<void> _migrarV12(Database d) async {
+    for (final c in ['discurso_tesouros', 'joias', 'o_que_diria']) {
+      await d.execute('ALTER TABLE estudantes ADD COLUMN $c INTEGER DEFAULT 0');
+    }
+    for (final c in ['iniciando', 'discipulos']) {
+      await d.execute('ALTER TABLE estudantes ADD COLUMN $c INTEGER DEFAULT 1');
+    }
+    await dadosV12(d);
+  }
+
+  /// Parte da v12 que só mexe em dados: também roda ao restaurar um backup mais antigo.
+  static Future<void> dadosV12(DatabaseExecutor d) async {
+    await d.execute("UPDATE estudantes SET discurso_tesouros = COALESCE(qualificado, 0), joias = 1, "
+        "o_que_diria = CASE WHEN COALESCE(qualificado, 0) = 1 OR (grupo = 'anciao' AND presidente = 1) THEN 1 ELSE 0 END "
+        "WHERE grupo IN ('anciao', 'servo')");
+    final ordem = (await d.rawQuery('SELECT COALESCE(MAX(ordem), -1) + 1 AS o FROM diretrizes')).first['o'] as int;
+    final regras = [
+      ('oracao_exclusiva', 'Oração conta como designação', null, <String>[]),
+      ('presidente_sem_diria', 'Presidente não faz "O que você diria?"', null, <String>[]),
+      ('grupo_sem_secao', 'Servos sem partes em Nossa vida cristã', 'servo', ['vida_crista']),
+    ];
+    for (var i = 0; i < regras.length; i++) {
+      final (tipo, nome, grupo, etapas) = regras[i];
+      if ((await d.query('diretrizes', where: 'tipo = ?', whereArgs: [tipo])).isNotEmpty) continue;
+      await d.insert('diretrizes',
+          {'ordem': ordem + i, 'tipo': tipo, 'nome': nome, 'ativa': 1, 'etapas': jsonEncode(etapas), 'grupo': grupo});
+    }
+  }
+
   static Future<void> _migrarV11(Database d) => d.execute('ALTER TABLE diretrizes ADD COLUMN grupo TEXT');
 
   static Future<void> _migrarV10(Database d) async {

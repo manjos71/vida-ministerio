@@ -116,19 +116,25 @@ void main() {
 
   test('regras: quem pode receber cada parte', () {
     final anciao = est('anciao');
-    final anciaoQ = est('anciao', extra: {'qualificado': 1});
+    final anciaoQ = est('anciao', extra: {'discurso_tesouros': 1, 'joias': 1});
     final irmao = est('irmao');
     final irmaoLeitura = est('irmao', extra: {'leitura': 1});
     final irma = est('irma');
     final inativo = est('irmao', extra: {'ativo': 0, 'leitura': 1});
     final semGrupo = {'nome': 'Y', 'ativo': 1, 'grupo': null};
 
-    // Parte 1: ancião/servo E qualificado. Parte 2: qualquer ancião/servo.
+    // Parte 1: ancião/servo com Discurso em Tesouros. Parte 2: ancião/servo com Joias espirituais.
     expect(tipoDe('tesouros').pode(anciaoQ), true);
     expect(tipoDe('tesouros').pode(anciao), false);
     expect(tipoDe('tesouros').pode(irmao), false);
-    expect(tipoDe('joias').pode(anciao), true);
-    expect(tipoDe('joias').pode(irmao), false);
+    expect(tipoDe('joias').pode(anciaoQ), true);
+    expect(tipoDe('joias').pode(anciao), false);
+    expect(tipoDe('joias').pode(est('irmao', extra: {'joias': 1})), false);
+    // Iniciando e Discípulos: atribuição própria, em todos os grupos.
+    expect(tipoDe('iniciando').pode(est('irma', extra: {'iniciando': 1})), true);
+    expect(tipoDe('iniciando').pode(est('irma', extra: {'iniciando': 0})), false);
+    expect(tipoDe('discipulos').pode(est('servo', extra: {'discipulos': 1})), true);
+    expect(tipoDe('discipulos').pode(est('irmao')), false);
     // Presidente: só ancião com a opção. Oração e Leitor: ancião, servo ou irmão com a opção.
     expect(podePresidente(est('anciao', extra: {'presidente': 1})), true);
     expect(podePresidente(est('servo', extra: {'presidente': 1})), false);
@@ -159,9 +165,9 @@ void main() {
     expect(podeAjudanteNa(inic, irmaCardoso, {...irmaoCardoso, 'ajudante': 0}), false);
 
     // Servo também faz as partes de designados.
-    final servoQ = est('servo', extra: {'qualificado': 1, 'estudo_congregacao': 1, 'necessidades_locais': 1});
+    final servoQ = est('servo', extra: {'discurso_tesouros': 1, 'estudo_congregacao': 1, 'necessidades_locais': 1});
     expect(tipoDe('tesouros').pode(servoQ), true);
-    expect(tipoDe('joias').pode(est('servo')), true);
+    expect(tipoDe('joias').pode(est('servo', extra: {'joias': 1})), true);
     expect(tipoDe('vida_crista').pode(est('servo')), true);
     expect(tipoDe('estudo_congregacao').pode(servoQ), true);
     // Necessidades locais: só ancião com a opção, nunca servo.
@@ -213,7 +219,8 @@ void main() {
     for (final o in opcoesPorGrupo['irmao']!) {
       expect(irmao[o.$1], 1, reason: o.$1);
     }
-    expect(irmao['qualificado'], 0); // opção que o irmão não tem
+    expect(irmao['discurso_tesouros'], 0); // opção que o irmão não tem
+    expect((irmao['iniciando'], irmao['discipulos']), (1, 1));
 
     final anciao = comGrupo(irmao, 'anciao');
     for (final o in opcoesPorGrupo['anciao']!) {
@@ -223,7 +230,7 @@ void main() {
 
     // Entre ancião e servo, as opções em comum ficam como estavam; Necessidades locais é só do ancião.
     final servo = comGrupo({...anciao, 'discurso': 0}, 'servo');
-    expect((servo['discurso'], servo['qualificado'], servo['necessidades_locais']), (0, 1, 0));
+    expect((servo['discurso'], servo['discurso_tesouros'], servo['necessidades_locais']), (0, 1, 0));
     final denovo = comGrupo(servo, 'anciao');
     expect((denovo['discurso'], denovo['necessidades_locais']), (0, 1));
 
@@ -235,14 +242,14 @@ void main() {
     await databaseFactory.setDatabasesPath(Directory.systemTemp.createTempSync().path);
     await Db.init();
     final id = await Db.salvarEstudante({
-      'nome': 'Maria', 'ativo': 1, 'grupo': 'irma', 'leitura': 1, 'discurso': 1, 'qualificado': 1, 'experiente': 1,
+      'nome': 'Maria', 'ativo': 1, 'grupo': 'irma', 'leitura': 1, 'discurso': 1, 'joias': 1, 'experiente': 1,
     });
     var m = (await Db.estudante(id))!;
-    expect((m['sexo'], m['leitura'], m['discurso'], m['qualificado'], m['experiente']), ('F', 0, 0, 0, 1));
+    expect((m['sexo'], m['leitura'], m['discurso'], m['joias'], m['experiente']), ('F', 0, 0, 0, 1));
     // Ancião e servo não têm "Ativo(a)": mesmo vindo inativo, ficam ativos.
-    await Db.salvarEstudante({...m, 'grupo': 'anciao', 'qualificado': 1, 'ativo': 0});
+    await Db.salvarEstudante({...m, 'grupo': 'anciao', 'joias': 1, 'ativo': 0});
     m = (await Db.estudante(id))!;
-    expect((m['sexo'], m['qualificado'], m['experiente'], m['ativo']), ('M', 1, 0, 1));
+    expect((m['sexo'], m['joias'], m['experiente'], m['ativo']), ('M', 1, 0, 1));
 
     await Db.importarEstudantes(['A', 'B', 'C']);
     final todos = await Db.estudantes();
@@ -300,6 +307,9 @@ void main() {
       await Db.db.execute('ALTER TABLE semanas DROP COLUMN $c');
     }
     await Db.db.execute('DROP TABLE diretrizes');
+    for (final c in ['discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos']) {
+      await Db.db.execute('ALTER TABLE estudantes DROP COLUMN $c');
+    }
     await Db.db.insert('estudantes', {'nome': 'Rita', 'ativo': 1, 'sexo': 'F', 'grupo': 'irma'});
     await Db.db.insert('estudantes', {'nome': 'Paulo', 'ativo': 1, 'sexo': 'M', 'grupo': 'anciao', 'qualificado': 1});
     await Db.db.insert('estudantes', {'nome': 'Lucas', 'ativo': 1, 'sexo': 'M', 'grupo': 'irmao'});
@@ -317,6 +327,10 @@ void main() {
     expect((await Db.semana(semana))!['presidente'], isNull);
     expect((await Db.partes(semana)).firstWhere((p) => p['id'] == parte['id'])['tipo'], 'necessidades');
     expect(tipoDe('necessidades').pode(e['Paulo']!), true);
+    // v12: "Qualificado" vira Discurso em Tesouros e "O que você diria?"; Joias e Iniciando ficam ligados.
+    expect([for (final c in ['discurso_tesouros', 'joias', 'o_que_diria', 'iniciando', 'discipulos']) e['Paulo']![c]],
+        [1, 1, 1, 1, 1]);
+    expect((e['Rita']!['discurso_tesouros'], e['Rita']!['iniciando']), (0, 1));
   });
 
   test('ranking de Estatísticas: conta por designação e período', () async {

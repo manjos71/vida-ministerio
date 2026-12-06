@@ -6,9 +6,20 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.6.0';
+const versaoApp = '2.7.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.7.0', '06/12/2026', [
+    'Designação automática: botão Salvar no aviso de baixo. O aviso fica aberto até você escolher Salvar ou Desfazer.',
+    'Nova regra "Oração conta como designação": quem faz oração não recebe outra parte na semana (já vem ligada).',
+    'Nova regra "Presidente não faz \'O que você diria?\'" (já vem ligada).',
+    'Nova regra "Servos sem partes em Nossa vida cristã"; o leitor do estudo bíblico continua podendo ser servo (já vem ligada).',
+    'As regras ficam em Instruções → Diretrizes, com o ícone ⚖, e podem ser desligadas.',
+    '"Qualificado" virou três atribuições: Discurso em Tesouros, Joias espirituais e "O que você diria?". '
+        'Quem era qualificado continua apto para as mesmas partes.',
+    'Iniciando conversas e Fazendo discípulos agora são atribuições em todos os grupos (todos começam marcados).',
+    'Backups da versão 2.6.0 restauram com essas mudanças já aplicadas.',
+  ]),
   ('2.6.0', '05/12/2026', [
     'Versão para computador (Linux e Windows), com os mesmos dados do tablet pelo backup.',
     'Backup e restauração de todos os dados em Configurações → Backup.',

@@ -72,6 +72,8 @@ Future<void> restaurarBackup(Backup b) async {
         await t.insert(tabela, {for (final e in r.entries) if (colunas.contains(e.key)) e.key: e.value});
       }
     }
+    // Backup de versão antiga: as conversões de dados das versões seguintes.
+    if (b.versao < 12) await Db.dadosV12(t);
   });
   await Db.carregarConfig();
   Db.estudantesAlterados.value++;

@@ -22,7 +22,17 @@ const tiposDiretriz = [
   ('ciclo', 'Ciclo de partes',
       'Cada um segue as etapas na ordem e, depois da última, volta para a primeira. '
           'Vem primeiro quem está na vez da etapa da vaga.'),
+  ('oracao_exclusiva', 'Oração conta como designação',
+      'Regra: quem faz oração não recebe outra parte na mesma semana, e quem tem parte não faz oração. '
+          'Desligada, a oração não tira ninguém das partes.'),
+  ('presidente_sem_diria', 'Presidente não faz "O que você diria?"',
+      'Regra: o presidente da semana não recebe a parte "O que você diria?".'),
+  ('grupo_sem_secao', 'Grupo sem partes numa seção',
+      'Regra: o grupo escolhido não recebe as partes das seções marcadas (o leitor do estudo bíblico continua).'),
 ];
+
+/// Diretrizes que são regras: valem sempre que ativas, sem peso; a posição na lista não importa.
+const regrasDiretriz = {'oracao_exclusiva', 'presidente_sem_diria', 'grupo_sem_secao'};
 
 String descricaoTipoDiretriz(String tipo) => tiposDiretriz.firstWhere((t) => t.$1 == tipo).$3;
 
@@ -225,7 +235,7 @@ List<Map<String, Object?>> ordenarCandidatos(
   final pontos = {for (final c in candidatos) c['nome'] as String: 0.0};
   List<Evento> ev(String nome) => historico[nome] ?? const [];
   var peso = 1.0;
-  for (final d in diretrizes.where((d) => d.ativa)) {
+  for (final d in diretrizes.where((d) => d.ativa && !regrasDiretriz.contains(d.tipo))) {
     // Diretriz de um grupo só compara os do grupo; os demais ficam na média, sem ganhar nem perder.
     final doGrupo = [for (final c in candidatos) if (d.grupo == null || c['grupo'] == d.grupo) c['nome'] as String];
     final valores = {
@@ -359,6 +369,11 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
   final comParte = nomes([for (final d in des) ...[d['estudante'] as String?, d['ajudante'] as String?]]);
   var presidente = semana['presidente'] as String?;
 
+  bool regra(String tipo) => diretrizes.any((d) => d.ativa && d.tipo == tipo);
+  final oracaoExclusiva = regra('oracao_exclusiva');
+  bool barrado(Map<String, Object?> e, Tipo t) => diretrizes.any((d) =>
+      d.ativa && d.tipo == 'grupo_sem_secao' && d.grupo == e['grupo'] && d.etapas.contains(t.secao));
+
   var preenchidas = 0;
   final vazias = <String>[];
   final novas = <int>[];
@@ -374,7 +389,7 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
   }
 
   String? escolherParte(Vaga v, bool Function(Map<String, Object?>) pode) {
-    final nome = escolher(v, pode, naParte);
+    final nome = escolher(v, pode, oracaoExclusiva ? {...naParte, ...naFuncao} : naParte);
     if (nome != null) naParte.add(nome);
     if (nome != null) comParte.add(nome);
     return nome;
@@ -387,8 +402,8 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
       nome = escolher(const Vaga('presidente'), podePresidente, {...naParte, ...naFuncao});
       if (nome != null) naParte.add(presidente = nome);
     } else {
-      nome = escolher(const Vaga('oracao'), podeOracao, {...naFuncao, ...naParte}) ??
-          escolher(const Vaga('oracao'), podeOracao, naFuncao);
+      nome = escolher(const Vaga('oracao'), podeOracao, {...naFuncao, ...naParte});
+      if (!oracaoExclusiva) nome ??= escolher(const Vaga('oracao'), podeOracao, naFuncao);
     }
     if (nome == null) return vazias.add(rotulo);
     naFuncao.add(nome);
@@ -406,14 +421,17 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
           '${salas.length > 1 ? ' (sala $sala)' : ''}';
       var estudante = d?['estudante'] as String?;
       var ajudante = d?['ajudante'] as String?;
+      bool pode(Map<String, Object?> e) => t.pode(e) && !barrado(e, t);
       if ((estudante ?? '').trim().isEmpty && t.id == 'o_que_diria') {
-        // Presidir não impede o presidente de fazer essa parte; outra parte, sim.
-        final livres = {...naParte}..removeWhere((n) => n == presidente && !comParte.contains(n));
-        estudante = escolher(Vaga(t.id, preferido: presidente), t.pode, livres);
+        // Presidir não impede o presidente de fazer essa parte (a não ser pela regra); outra parte, sim.
+        final semPresidente = regra('presidente_sem_diria');
+        final livres = {...naParte, if (oracaoExclusiva) ...naFuncao}
+          ..removeWhere((n) => !semPresidente && n == presidente && !comParte.contains(n));
+        estudante = escolher(Vaga(t.id, preferido: semPresidente ? null : presidente), pode, livres);
         if (estudante != null) naParte.add(estudante);
       }
       if ((estudante ?? '').trim().isEmpty) {
-        estudante = escolherParte(Vaga(chaveVaga(t)), t.pode);
+        estudante = escolherParte(Vaga(chaveVaga(t)), pode);
         if (estudante == null) {
           vazias.add(rotulo);
           continue;
