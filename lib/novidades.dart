@@ -6,9 +6,16 @@ import 'package:flutter/material.dart';
 import 'db.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.11.0';
+const versaoApp = '2.12.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('2.12.0', '10/12/2026', [
+    'Atualização automática: ao abrir, o app verifica no GitHub se há versão nova e oferece baixar e instalar '
+        '(no tablet, no Windows e no Linux). Também há o botão Configurações → Sobre → Verificar atualização.',
+    'No tablet, na primeira vez, o Android pede para permitir que o app instale atualizações.',
+    'Novo tema "Areia nobre", em tons de areia e bronze: Configurações → Aparência → Tema. '
+        'As outras opções continuam: Sistema, Claro e Escuro.',
+  ]),
   ('2.11.0', '06/12/2026', [
     'Importação do PDF da reunião: quem está no cadastro agora entra mesmo sem a atribuição da vaga '
         '(por exemplo, duas iniciantes juntas), com um aviso ⚠. Antes a vaga ficava em branco e a parte '

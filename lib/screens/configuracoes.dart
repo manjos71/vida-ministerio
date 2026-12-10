@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../backup.dart';
 import '../db.dart';
+import '../atualizacao.dart';
 import '../novidades.dart';
 import '../jwpub.dart';
 import '../lista_txt.dart';
@@ -227,13 +228,14 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(padding: const EdgeInsets.all(16), children: [
             Text('Aparência', style: tt.titleMedium),
-            ValueListenableBuilder<ThemeMode>(
+            ValueListenableBuilder<TemaApp>(
               valueListenable: Db.tema,
               builder: (_, modo, _) {
                 const nomes = {
-                  ThemeMode.system: ('Sistema', 'Segue o tema do tablet', Icons.brightness_auto),
-                  ThemeMode.light: ('Claro', 'Fundo claro', Icons.light_mode),
-                  ThemeMode.dark: ('Escuro', 'Fundo escuro', Icons.dark_mode),
+                  TemaApp.system: ('Sistema', 'Segue o tema do aparelho', Icons.brightness_auto),
+                  TemaApp.light: ('Claro', 'Fundo claro', Icons.light_mode),
+                  TemaApp.dark: ('Escuro', 'Fundo escuro', Icons.dark_mode),
+                  TemaApp.areia: ('Areia nobre', 'Claro, em tons de areia e bronze', Icons.palette_outlined),
                 };
                 final atual = nomes[modo]!;
                 return ExpansionTile(
@@ -242,12 +244,12 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
                   title: const Text('Tema'),
                   subtitle: Text(atual.$1),
                   children: [
-                    RadioGroup<ThemeMode>(
+                    RadioGroup<TemaApp>(
                       groupValue: modo,
                       onChanged: (v) => Db.setTema(v!),
                       child: Column(children: [
                         for (final e in nomes.entries)
-                          RadioListTile<ThemeMode>(
+                          RadioListTile<TemaApp>(
                             value: e.key,
                             secondary: Icon(e.value.$3),
                             title: Text(e.value.$1),
@@ -362,6 +364,13 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
               title: const Text('Versão $versaoApp'),
               subtitle: const Text('Toque para ver o que há de novo.'),
               onTap: () => mostrarNovidades(context),
+            ),
+            ListTile(
+              leading: const Icon(Icons.system_update_outlined),
+              title: const Text('Verificar atualização'),
+              subtitle: const Text('Procura versão nova no GitHub, baixa e instala. '
+                  'O app também verifica sozinho ao abrir.'),
+              onTap: () => verificarAgora(context),
             ),
             const Divider(height: 32),
             Text('Backup', style: tt.titleMedium),

@@ -44,7 +44,7 @@ void main() {
     });
 
     Future<void> esperar() async {
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 8; i++) {
         await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 150)));
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -53,6 +53,12 @@ void main() {
     IconButton botao(IconData icone) =>
         tester.widget<IconButton>(find.ancestor(of: find.byIcon(icone), matching: find.byType(IconButton)));
     Future<int> designacoes() async => (await tester.runAsync(() => Db.designacoesDaSemana(semana)))!.length;
+    // A designação automática roda no banco de verdade: espera até ela terminar (máx. ~15 s).
+    Future<void> esperarDesignar() async {
+      for (var i = 0; i < 50 && (await designacoes() == 0 || botao(Icons.undo).onPressed == null); i++) {
+        await esperar();
+      }
+    }
 
     await tester.pumpWidget(MaterialApp(home: SemanaDetalhe(semanaId: semana, onAlterado: () async {})));
     await esperar();
@@ -61,7 +67,7 @@ void main() {
 
     // Designação automática: liga desfazer e salvar; o aviso de baixo não tem mais "Desfazer".
     await tester.tap(find.byIcon(Icons.auto_fix_high));
-    await esperar();
+    await esperarDesignar();
     expect(await designacoes(), greaterThan(0));
     expect(botao(Icons.undo).onPressed, isNotNull);
     expect(botao(Icons.save_outlined).onPressed, isNotNull);
@@ -76,7 +82,7 @@ void main() {
 
     // De novo e salvar: o histórico acaba, as designações ficam.
     await tester.tap(find.byIcon(Icons.auto_fix_high));
-    await esperar();
+    await esperarDesignar();
     await tester.tap(find.byIcon(Icons.save_outlined));
     await esperar();
     expect(botao(Icons.undo).onPressed, isNull);

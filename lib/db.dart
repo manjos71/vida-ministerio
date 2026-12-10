@@ -6,6 +6,19 @@ import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+/// Tema escolhido: os três do sistema e o "Areia nobre" (claro, em tons de areia).
+/// O nome é o que fica gravado (os três primeiros iguais aos do ThemeMode de antes).
+enum TemaApp {
+  system(ThemeMode.system),
+  light(ThemeMode.light),
+  dark(ThemeMode.dark),
+  areia(ThemeMode.light);
+
+  final ThemeMode modo;
+  const TemaApp(this.modo);
+}
+
+
 /// Seções da reunião, na ordem da apostila.
 const secoes = [
   ('tesouros', 'Tesouros da Palavra de Deus'),
@@ -316,7 +329,7 @@ class Db {
   static final salaB = ValueNotifier<bool>(false);
 
   /// Tema do app: system, light ou dark.
-  static final tema = ValueNotifier<ThemeMode>(ThemeMode.system);
+  static final tema = ValueNotifier<TemaApp>(TemaApp.system);
 
   /// Dia da semana da reunião (1 = segunda ... 7 = domingo); usado na data do formulário S-89.
   static final diaReuniao = ValueNotifier<int>(3);
@@ -371,7 +384,7 @@ class Db {
 
   static Future<void> carregarConfig() async {
     salaB.value = await config('sala_b') == '1';
-    tema.value = ThemeMode.values.asNameMap()[await config('tema')] ?? ThemeMode.system;
+    tema.value = TemaApp.values.asNameMap()[await config('tema')] ?? TemaApp.system;
     diaReuniao.value = int.tryParse(await config('dia_reuniao') ?? '') ?? 3;
   }
 
@@ -380,7 +393,7 @@ class Db {
     diaReuniao.value = dia;
   }
 
-  static Future<void> setTema(ThemeMode m) async {
+  static Future<void> setTema(TemaApp m) async {
     await setConfig('tema', m.name);
     tema.value = m;
   }

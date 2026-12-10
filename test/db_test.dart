@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 
-import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:path/path.dart' as p;
@@ -27,10 +26,10 @@ void main() {
     expect(await Db.semanas(), isEmpty);
     expect(await Db.estudantes(), isEmpty);
     expect(Db.salaB.value, false);
-    expect(Db.tema.value, ThemeMode.system);
-    await Db.setTema(ThemeMode.dark);
+    expect(Db.tema.value, TemaApp.system);
+    await Db.setTema(TemaApp.areia);
     await Db.init();
-    expect(Db.tema.value, ThemeMode.dark);
+    expect(Db.tema.value, TemaApp.areia);
 
     expect(await Db.importarEstudantes(['Ana Souza', 'João Lima', 'Ana Souza']), 2);
     final joao = (await Db.estudantes()).firstWhere((e) => e['nome'] == 'João Lima');

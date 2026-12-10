@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'db.dart';
+import 'atualizacao.dart';
 import 'novidades.dart';
 import 'screens/estatisticas.dart';
 import 'screens/estudantes.dart';
@@ -45,9 +46,9 @@ class App extends StatelessWidget {
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF5B4B8A), brightness: b),
           useMaterial3: true,
         );
-    return ValueListenableBuilder<ThemeMode>(
+    return ValueListenableBuilder<TemaApp>(
       valueListenable: Db.tema,
-      builder: (_, modo, _) => _app(tema, modo),
+      builder: (_, t, _) => _app(t == TemaApp.areia ? (_) => temaAreia : tema, t.modo),
     );
   }
 
@@ -83,7 +84,10 @@ class _HomeState extends State<Home> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => novidadesSeVersaoNova(context));
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await novidadesSeVersaoNova(context);
+      if (mounted && !Platform.environment.containsKey('FLUTTER_TEST')) await verificarAoAbrir(context);
+    });
   }
 
   static const _destinos = [
@@ -122,3 +126,28 @@ class _HomeState extends State<Home> {
     );
   }
 }
+
+/// "Areia nobre": tema claro em tons quentes de areia, com bronze nos destaques.
+final temaAreia = ThemeData(
+  useMaterial3: true,
+  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF9C7A4B)).copyWith(
+    primary: const Color(0xFF7A5A2B),
+    onPrimary: Colors.white,
+    primaryContainer: const Color(0xFFF0DDBB),
+    onPrimaryContainer: const Color(0xFF2B1E08),
+    secondary: const Color(0xFF8A6D45),
+    secondaryContainer: const Color(0xFFEADBC2),
+    onSecondaryContainer: const Color(0xFF2E2210),
+    tertiary: const Color(0xFF5F7046),
+    surface: const Color(0xFFF6EFE3),
+    onSurface: const Color(0xFF33291C),
+    onSurfaceVariant: const Color(0xFF5E5240),
+    surfaceContainerLowest: const Color(0xFFFBF7F0),
+    surfaceContainerLow: const Color(0xFFF3EADB),
+    surfaceContainer: const Color(0xFFEFE4D2),
+    surfaceContainerHigh: const Color(0xFFE9DCC7),
+    surfaceContainerHighest: const Color(0xFFE3D4BC),
+    outline: const Color(0xFF8E8069),
+    outlineVariant: const Color(0xFFD6C8B0),
+  ),
+);
