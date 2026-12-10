@@ -15,6 +15,7 @@ import 'formularios.dart';
 import 'importar_reuniao.dart';
 import '../reuniao_pdf.dart';
 import '../whatsapp.dart';
+import '../visual.dart';
 
 class ConfiguracoesPage extends StatefulWidget {
   const ConfiguracoesPage({super.key});
@@ -109,7 +110,7 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
     final total = (await Db.estudantes()).length;
     if (!mounted) return;
     if (total == 0) return _aviso('Não há estudantes cadastrados.');
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber),
@@ -184,7 +185,7 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
       return _aviso(e.msg);
     }
     if (!mounted) return;
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Restaurar backup?'),
@@ -214,7 +215,6 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Configurações'), actions: [
         IconButton(
@@ -227,166 +227,167 @@ class _ConfiguracoesPageState extends State<ConfiguracoesPage> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            Text('Aparência', style: tt.titleMedium),
-            ValueListenableBuilder<TemaApp>(
-              valueListenable: Db.tema,
-              builder: (_, modo, _) {
-                const nomes = {
-                  TemaApp.system: ('Sistema', 'Segue o tema do aparelho', Icons.brightness_auto),
-                  TemaApp.light: ('Claro', 'Fundo claro', Icons.light_mode),
-                  TemaApp.dark: ('Escuro', 'Fundo escuro', Icons.dark_mode),
-                  TemaApp.areia: ('Areia nobre', 'Claro, em tons de areia e bronze', Icons.palette_outlined),
-                };
-                final atual = nomes[modo]!;
-                return ExpansionTile(
-                  shape: const Border(),
-                  leading: Icon(atual.$3),
-                  title: const Text('Tema'),
-                  subtitle: Text(atual.$1),
-                  children: [
-                    RadioGroup<TemaApp>(
-                      groupValue: modo,
-                      onChanged: (v) => Db.setTema(v!),
-                      child: Column(children: [
-                        for (final e in nomes.entries)
-                          RadioListTile<TemaApp>(
-                            value: e.key,
-                            secondary: Icon(e.value.$3),
-                            title: Text(e.value.$1),
-                            subtitle: Text(e.value.$2),
-                          ),
-                      ]),
-                    ),
-                  ],
-                );
-              },
-            ),
-            const Divider(height: 32),
-            Text('Congregação', style: tt.titleMedium),
-            ValueListenableBuilder(
-              valueListenable: Db.salaB,
-              builder: (_, salaB, _) => SwitchListTile(
-                title: const Text('A congregação tem Sala B'),
-                subtitle: Text(salaB
-                    ? 'Cada parte tem designação para Sala A e Sala B.'
-                    : 'Sala única: não há escolha de sala nas designações.'),
-                value: salaB,
-                onChanged: Db.setSalaB,
+            _Secao(titulo: 'Aparência', children: [
+              ValueListenableBuilder<TemaApp>(
+                valueListenable: Db.tema,
+                builder: (_, modo, _) {
+                  const nomes = {
+                    TemaApp.system: ('Sistema', 'Segue o tema do aparelho', Icons.brightness_auto),
+                    TemaApp.light: ('Claro', 'Fundo claro', Icons.light_mode),
+                    TemaApp.dark: ('Escuro', 'Fundo escuro', Icons.dark_mode),
+                    TemaApp.areia: ('Areia nobre', 'Claro, em tons de areia e bronze', Icons.palette_outlined),
+                  };
+                  final atual = nomes[modo]!;
+                  return ExpansionTile(
+                    shape: const Border(),
+                    leading: Icon(atual.$3),
+                    title: const Text('Tema'),
+                    subtitle: Text(atual.$1),
+                    children: [
+                      RadioGroup<TemaApp>(
+                        groupValue: modo,
+                        onChanged: (v) => Db.setTema(v!),
+                        child: Column(children: [
+                          for (final e in nomes.entries)
+                            RadioListTile<TemaApp>(
+                              value: e.key,
+                              secondary: Icon(e.value.$3),
+                              title: Text(e.value.$1),
+                              subtitle: Text(e.value.$2),
+                            ),
+                        ]),
+                      ),
+                    ],
+                  );
+                },
               ),
-            ),
-            ValueListenableBuilder<int>(
-              valueListenable: Db.diaReuniao,
-              builder: (_, dia, _) => ListTile(
-                title: const Text('Dia da reunião'),
-                subtitle: const Text('Usado na data dos formulários S-89.'),
-                trailing: DropdownButton<int>(
-                  value: dia,
-                  onChanged: (v) => Db.setDiaReuniao(v!),
-                  items: [
-                    for (final d in const [
-                      (1, 'Segunda-feira'), (2, 'Terça-feira'), (3, 'Quarta-feira'), (4, 'Quinta-feira'),
-                      (5, 'Sexta-feira'), (6, 'Sábado'), (7, 'Domingo'),
-                    ])
-                      DropdownMenuItem(value: d.$1, child: Text(d.$2)),
-                  ],
+            ]),
+            _Secao(titulo: 'Congregação', children: [
+              ValueListenableBuilder(
+                valueListenable: Db.salaB,
+                builder: (_, salaB, _) => SwitchListTile(
+                  title: const Text('A congregação tem Sala B'),
+                  subtitle: Text(salaB
+                      ? 'Cada parte tem designação para Sala A e Sala B.'
+                      : 'Sala única: não há escolha de sala nas designações.'),
+                  value: salaB,
+                  onChanged: Db.setSalaB,
                 ),
               ),
-            ),
-            const Divider(height: 32),
-            Text('Apostila', style: tt.titleMedium),
-            ListTile(
-              leading: const Icon(Icons.menu_book),
-              title: const Text('Importar apostila (.jwpub)'),
-              subtitle: const Text('Cria as semanas com todas as partes de cada semana da apostila. '
-                  'Semanas que já têm designações não são alteradas.'),
-              onTap: _importarApostila,
-            ),
-            ListTile(
-              leading: const Icon(Icons.event_available),
-              title: const Text('Importar reunião designada (PDF)'),
-              subtitle: const Text('Programação da reunião do meio de semana já designada. Preenche presidente, '
-                  'orações e partes com quem está no cadastro e tem a atribuição. Você revisa antes.'),
-              onTap: _importarReuniao,
-            ),
-            const Divider(height: 32),
-            Text('Instruções', style: tt.titleMedium),
-            ListTile(
-              leading: const Icon(Icons.rule),
-              title: const Text('Importar instruções (S-38.jwpub)'),
-              subtitle: const Text('Preenche ou atualiza a aba Instruções.'),
-              onTap: _importarInstrucoes,
-            ),
-            const Divider(height: 32),
-            Text('Formulário de designação (S-89)', style: tt.titleMedium),
-            FutureBuilder<String?>(
-              future: Db.config('s89_arquivo'),
-              builder: (_, snap) => ListTile(
-                leading: const Icon(Icons.description_outlined),
-                title: const Text('Importar formulário S-89'),
-                subtitle: Text(snap.data == null
-                    ? 'Nenhum formulário importado (PDF do S-89).'
-                    : 'Modelo importado: ${snap.data}'),
-                onTap: _importarS89,
+              ValueListenableBuilder<int>(
+                valueListenable: Db.diaReuniao,
+                builder: (_, dia, _) => ListTile(
+                  title: const Text('Dia da reunião'),
+                  subtitle: const Text('Usado na data dos formulários S-89.'),
+                  trailing: DropdownButton<int>(
+                    value: dia,
+                    onChanged: (v) => Db.setDiaReuniao(v!),
+                    items: [
+                      for (final d in const [
+                        (1, 'Segunda-feira'), (2, 'Terça-feira'), (3, 'Quarta-feira'), (4, 'Quinta-feira'),
+                        (5, 'Sexta-feira'), (6, 'Sábado'), (7, 'Domingo'),
+                      ])
+                        DropdownMenuItem(value: d.$1, child: Text(d.$2)),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.print_outlined),
-              title: const Text('Imprimir ou compartilhar formulários'),
-              subtitle: const Text('Escolha o intervalo de semanas e gere os S-89 preenchidos.'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FormulariosPage())),
-            ),
-            const Divider(height: 32),
-            Text('Estudantes', style: tt.titleMedium),
-            ListTile(
-              leading: Icon(Icons.delete_sweep, color: cs.error),
-              title: Text('Excluir todos os estudantes', style: TextStyle(color: cs.error)),
-              subtitle: const Text('Limpa o cadastro antes de uma nova importação. O histórico é mantido.'),
-              onTap: _excluirTodos,
-            ),
-            ListTile(
-              leading: const Icon(Icons.upload_file),
-              title: const Text('Importar estudantes do WhatsApp'),
-              subtitle: const Text('Página do grupo salva (.html ou .mhtml) ou conversa exportada (.txt ou .zip). '
-                  'Você revisa a lista antes de importar.'),
-              onTap: _importar,
-            ),
-            ListTile(
-              leading: const Icon(Icons.text_snippet_outlined),
-              title: const Text('Importar lista de estudantes (.txt)'),
-              subtitle: const Text('Arquivo de texto simples com um nome por linha. '
-                  'Você revisa a lista antes de importar.'),
-              onTap: () => _importar(listaTxt: true),
-            ),
-            const Divider(height: 32),
-            Text('Sobre', style: tt.titleMedium),
-            ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('Versão $versaoApp'),
-              subtitle: const Text('Toque para ver o que há de novo.'),
-              onTap: () => mostrarNovidades(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.system_update_outlined),
-              title: const Text('Verificar atualização'),
-              subtitle: const Text('Procura versão nova no GitHub, baixa e instala. '
-                  'O app também verifica sozinho ao abrir.'),
-              onTap: () => verificarAgora(context),
-            ),
-            const Divider(height: 32),
-            Text('Backup', style: tt.titleMedium),
-            ListTile(
-              leading: const Icon(Icons.backup_outlined),
-              title: const Text('Fazer backup'),
-              subtitle: const Text('Salva todos os dados (estudantes, famílias, semanas, designações, diretrizes, '
-                  'instruções e configurações) num arquivo. Guarde-o fora do tablet, por exemplo no Drive.'),
-              onTap: _fazerBackup,
-            ),
-            ListTile(
-              leading: const Icon(Icons.settings_backup_restore),
-              title: const Text('Restaurar backup'),
-              subtitle: const Text('Substitui todos os dados do app pelos de um arquivo de backup.'),
-              onTap: _restaurarBackup,
-            ),
+            ]),
+            _Secao(titulo: 'Apostila', children: [
+              ListTile(
+                leading: const Icon(Icons.menu_book),
+                title: const Text('Importar apostila (.jwpub)'),
+                subtitle: const Text('Cria as semanas com todas as partes de cada semana da apostila. '
+                    'Semanas que já têm designações não são alteradas.'),
+                onTap: _importarApostila,
+              ),
+              ListTile(
+                leading: const Icon(Icons.event_available),
+                title: const Text('Importar reunião designada (PDF)'),
+                subtitle: const Text('Programação da reunião do meio de semana já designada. Preenche presidente, '
+                    'orações e partes com quem está no cadastro e tem a atribuição. Você revisa antes.'),
+                onTap: _importarReuniao,
+              ),
+            ]),
+            _Secao(titulo: 'Instruções', children: [
+              ListTile(
+                leading: const Icon(Icons.rule),
+                title: const Text('Importar instruções (S-38.jwpub)'),
+                subtitle: const Text('Preenche ou atualiza a aba Instruções.'),
+                onTap: _importarInstrucoes,
+              ),
+            ]),
+            _Secao(titulo: 'Formulário de designação (S-89)', children: [
+              FutureBuilder<String?>(
+                future: Db.config('s89_arquivo'),
+                builder: (_, snap) => ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Importar formulário S-89'),
+                  subtitle: Text(snap.data == null
+                      ? 'Nenhum formulário importado (PDF do S-89).'
+                      : 'Modelo importado: ${snap.data}'),
+                  onTap: _importarS89,
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.print_outlined),
+                title: const Text('Imprimir ou compartilhar formulários'),
+                subtitle: const Text('Escolha o intervalo de semanas e gere os S-89 preenchidos.'),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FormulariosPage())),
+              ),
+            ]),
+            _Secao(titulo: 'Estudantes', children: [
+              ListTile(
+                leading: Icon(Icons.delete_sweep, color: cs.error),
+                title: Text('Excluir todos os estudantes', style: TextStyle(color: cs.error)),
+                subtitle: const Text('Limpa o cadastro antes de uma nova importação. O histórico é mantido.'),
+                onTap: _excluirTodos,
+              ),
+              ListTile(
+                leading: const Icon(Icons.upload_file),
+                title: const Text('Importar estudantes do WhatsApp'),
+                subtitle: const Text('Página do grupo salva (.html ou .mhtml) ou conversa exportada (.txt ou .zip). '
+                    'Você revisa a lista antes de importar.'),
+                onTap: _importar,
+              ),
+              ListTile(
+                leading: const Icon(Icons.text_snippet_outlined),
+                title: const Text('Importar lista de estudantes (.txt)'),
+                subtitle: const Text('Arquivo de texto simples com um nome por linha. '
+                    'Você revisa a lista antes de importar.'),
+                onTap: () => _importar(listaTxt: true),
+              ),
+            ]),
+            _Secao(titulo: 'Sobre', children: [
+              ListTile(
+                leading: const Icon(Icons.info_outline),
+                title: const Text('Versão $versaoApp'),
+                subtitle: const Text('Toque para ver o que há de novo.'),
+                onTap: () => mostrarNovidades(context),
+              ),
+              ListTile(
+                leading: const Icon(Icons.system_update_outlined),
+                title: const Text('Verificar atualização'),
+                subtitle: const Text('Procura versão nova no GitHub, baixa e instala. '
+                    'O app também verifica sozinho ao abrir.'),
+                onTap: () => verificarAgora(context),
+              ),
+            ]),
+            _Secao(titulo: 'Backup', children: [
+              ListTile(
+                leading: const Icon(Icons.backup_outlined),
+                title: const Text('Fazer backup'),
+                subtitle: const Text('Salva todos os dados (estudantes, famílias, semanas, designações, diretrizes, '
+                    'instruções e configurações) num arquivo. Guarde-o fora do tablet, por exemplo no Drive.'),
+                onTap: _fazerBackup,
+              ),
+              ListTile(
+                leading: const Icon(Icons.settings_backup_restore),
+                title: const Text('Restaurar backup'),
+                subtitle: const Text('Substitui todos os dados do app pelos de um arquivo de backup.'),
+                onTap: _restaurarBackup,
+              ),
+            ]),
           ]),
         ),
       ),
@@ -430,7 +431,7 @@ class _ImportarPageState extends State<ImportarPage> {
 
   Future<void> _renomear(_Item i) async {
     final c = TextEditingController(text: i.nome);
-    final novo = await showDialog<String>(
+    final novo = await mostrarDialogo<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Nome do estudante'),
@@ -529,6 +530,33 @@ class _ImportarPageState extends State<ImportarPage> {
               );
             },
           ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Seção das Configurações: título pequeno e os itens num cartão de vidro.
+class _Secao extends StatelessWidget {
+  final String titulo;
+  final List<Widget> children;
+  const _Secao({required this.titulo, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+          child: Text(titulo.toUpperCase(),
+              style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant, letterSpacing: 0.6, fontWeight: FontWeight.w600)),
+        ),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: children)),
         ),
       ]),
     );

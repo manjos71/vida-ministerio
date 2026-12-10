@@ -7,6 +7,7 @@ import '../diretrizes.dart';
 import '../layout.dart';
 import 'designacao_form.dart';
 import 'formularios.dart';
+import '../visual.dart';
 
 class SemanasPage extends StatefulWidget {
   const SemanasPage({super.key});
@@ -136,7 +137,7 @@ class _SemanasPageState extends State<SemanasPage> {
     if (!largo) return lista;
     return Row(children: [
       SizedBox(width: 340, child: lista),
-      const VerticalDivider(width: 1),
+      const Divisoria(),
       Expanded(
         child: _selecionada == null
             ? const Center(child: Text('Selecione uma semana'))
@@ -245,7 +246,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
   }
 
   Future<void> _limpar() async {
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Limpar designações da semana?'),
@@ -414,7 +415,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
     final numero = TextEditingController(text: '${inserindo ? pos : parte['numero'] ?? ''}');
     final titulo = TextEditingController(text: parte?['tema'] as String?);
     final minutos = TextEditingController(text: parte?['minutos']?.toString() ?? '');
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
@@ -487,7 +488,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
     await _alterado();
   }
 
-  Future<void> _verDescricao(Map<String, Object?> p) => showDialog(
+  Future<void> _verDescricao(Map<String, Object?> p) => mostrarDialogo(
         context: context,
         builder: (ctx) => AlertDialog(
           title: Text('${p['numero'] ?? ''}. ${p['tema'] ?? ''}'),
@@ -505,7 +506,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
       );
 
   Future<bool> _confirmar(String msg) async =>
-      await showDialog<bool>(
+      await mostrarDialogo<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           content: Text(msg),
@@ -640,7 +641,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
     final dsp = _des.where((d) => d['parte_id'] == p['id']).toList();
     // Sala B só existe para as partes de estudante (Leitura e ministério).
     final temSalaB = t.salaB && Db.salaB.value;
-    return Card(
+    return Toque(child: Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 6),
@@ -675,7 +676,7 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
               _linhaSala(p, t, sala, dsp.where((d) => d['sala'] == sala).firstOrNull, cs, temSalaB),
         ]),
       ),
-    );
+    ));
   }
 
   Widget _linhaSala(Map<String, Object?> p, Tipo t, String sala, Map<String, Object?>? d, ColorScheme cs, bool comSala) {

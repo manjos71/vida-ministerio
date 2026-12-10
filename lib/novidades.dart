@@ -4,11 +4,20 @@ library;
 import 'package:flutter/material.dart';
 
 import 'db.dart';
+import 'visual.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '2.12.0';
+const versaoApp = '3.0.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('3.0.0', '10/12/2026', [
+    'Visual novo em todo o app, mais limpo e moderno: fonte Inter, cantos arredondados contínuos e '
+        'fundo com luz suave.',
+    'Barra de abas flutuante de vidro, com desfoque. Cartões translúcidos com borda clara.',
+    'Diálogos com o fundo desfocado e entrada suave; telas e toques com animação de mola.',
+    'Configurações organizadas em cartões por seção.',
+    'Os temas Claro, Escuro e Areia nobre foram refeitos no novo visual.',
+  ]),
   ('2.12.0', '10/12/2026', [
     'Atualização automática: ao abrir, o app verifica no GitHub se há versão nova e oferece baixar e instalar '
         '(no tablet, no Windows e no Linux). Também há o botão Configurações → Sobre → Verificar atualização.',
@@ -72,7 +81,7 @@ const novidades = <(String versao, String data, List<String> itens)>[
 ];
 
 /// Mostra as novidades de todas as versões, a mais nova primeiro.
-Future<void> mostrarNovidades(BuildContext context) => showDialog<void>(
+Future<void> mostrarNovidades(BuildContext context) => mostrarDialogo<void>(
       context: context,
       builder: (ctx) {
         final tt = Theme.of(ctx).textTheme;

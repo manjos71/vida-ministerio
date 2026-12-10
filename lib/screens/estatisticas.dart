@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../db.dart';
 import '../layout.dart';
 import '../lista_txt.dart' show chaveOrdem;
+import '../visual.dart';
 
 /// Períodos prontos: (rótulo, meses para trás; null = tudo).
 const _periodos = [
@@ -251,7 +252,7 @@ class _EstatisticasPageState extends State<EstatisticasPage> {
                     ),
                 ]),
               ),
-              const VerticalDivider(width: 1),
+              const Divisoria(),
               Expanded(child: ranking),
             ]),
     );

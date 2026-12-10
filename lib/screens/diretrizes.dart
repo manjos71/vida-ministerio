@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../diretrizes.dart';
 import '../db.dart' show nomeSecao, secoes;
+import '../visual.dart';
 
 /// Diretrizes da designação automática, em ordem de prioridade. Arrasta-se pelo "≡" para
 /// trocar de lugar, como numa playlist.
@@ -62,7 +63,7 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
           const Diretriz(tipo: 'ciclo', nome: 'Ciclo de partes — servos', grupo: 'servo',
               etapas: ['tesouros', 'joias', 'vida_crista'])),
     ];
-    final escolha = await showDialog<Diretriz>(
+    final escolha = await mostrarDialogo<Diretriz>(
       context: context,
       builder: (ctx) => SimpleDialog(
         title: const Text('Nova diretriz'),
@@ -86,7 +87,7 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
   }
 
   Future<void> _excluir(Diretriz d) async {
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Excluir "${d.nome}"?'),
@@ -191,7 +192,7 @@ class _DiretrizesPageState extends State<DiretrizesPage> {
 
 /// Nome da diretriz e, no ciclo, as etapas. Retorna null se cancelar.
 Future<Diretriz?> editarDiretriz(BuildContext context, Diretriz inicial) =>
-    showDialog<Diretriz>(context: context, builder: (_) => _EditorDiretriz(inicial));
+    mostrarDialogo<Diretriz>(context: context, builder: (_) => _EditorDiretriz(inicial));
 
 class _EditorDiretriz extends StatefulWidget {
   final Diretriz inicial;

@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import 'db.dart';
 import 'novidades.dart';
+import 'visual.dart';
 
 const repositorio = 'manjos71/vida-ministerio';
 const paginaVersoes = 'https://github.com/$repositorio/releases';
@@ -133,7 +134,7 @@ Future<String?> _instalar(File f) async {
 
 /// Mostra a versão nova e, se a pessoa quiser, baixa e instala.
 Future<void> oferecerAtualizacao(BuildContext context, Atualizacao a) async {
-  final atualizar = await showDialog<bool>(
+  final atualizar = await mostrarDialogo<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       icon: const Icon(Icons.system_update),
@@ -160,7 +161,7 @@ Future<void> oferecerAtualizacao(BuildContext context, Atualizacao a) async {
   if (atualizar != true || !context.mounted) return;
 
   final progresso = ValueNotifier<double?>(null);
-  unawaited(showDialog<void>(
+  unawaited(mostrarDialogo<void>(
     context: context,
     barrierDismissible: false,
     builder: (ctx) => PopScope(

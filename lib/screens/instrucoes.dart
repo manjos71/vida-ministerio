@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../layout.dart';
 import 'diretrizes.dart';
+import '../visual.dart';
 
 /// Aba Instruções: as instruções da reunião (S-38) e as diretrizes da designação automática.
 class InstrucoesPage extends StatelessWidget {
@@ -110,7 +111,7 @@ class _InstrucoesS38State extends State<_InstrucoesS38> {
     if (!largo) return lista;
     return Row(children: [
       SizedBox(width: 360, child: lista),
-      const VerticalDivider(width: 1),
+      const Divisoria(),
       Expanded(
         child: _selecionado == null
             ? const Center(child: Text('Selecione uma seção'))

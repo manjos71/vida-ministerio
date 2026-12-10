@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../db.dart';
 import '../diretrizes.dart' show ajudanteSoNaParte;
 import 'estudantes.dart' show corGrupo;
+import '../visual.dart';
 
 class DesignacaoForm extends StatefulWidget {
   final String semanaData;
@@ -113,7 +114,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
       IconButton(tooltip: 'Próximo da lista', icon: const Icon(Icons.skip_next), onPressed: onPressed);
 
   Future<String?> _escolher(String titulo, bool Function(Map<String, Object?>) filtro) {
-    return showDialog<String>(
+    return mostrarDialogo<String>(
       context: context,
       builder: (_) => _Seletor(
         titulo: titulo,
@@ -254,7 +255,7 @@ Future<String?> escolherNome(
 }) async {
   final estudantes = await Db.estudantes();
   if (!context.mounted) return null;
-  return showDialog<String>(
+  return mostrarDialogo<String>(
     context: context,
     builder: (_) => _Seletor(
       titulo: titulo,

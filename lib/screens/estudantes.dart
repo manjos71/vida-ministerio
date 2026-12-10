@@ -4,6 +4,7 @@ import '../db.dart';
 import '../diretrizes.dart' show chaveVaga;
 import '../layout.dart';
 import '../lista_txt.dart';
+import '../visual.dart';
 
 Color corGrupo(ColorScheme cs, String? g) => switch (g) {
       'anciao' => cs.secondaryContainer,
@@ -80,7 +81,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
   }
 
   Future<void> _novo() async {
-    final r = await showDialog<(String, String?)>(context: context, builder: (_) => const _NovoEstudante());
+    final r = await mostrarDialogo<(String, String?)>(context: context, builder: (_) => const _NovoEstudante());
     if (r == null) return;
     try {
       final id = await Db.salvarEstudante(comGrupo({'nome': r.$1, 'ativo': 1}, r.$2));
@@ -160,7 +161,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
 
   Future<String?> _nomeFamilia({String inicial = ''}) {
     final c = TextEditingController(text: inicial);
-    return showDialog<String>(
+    return mostrarDialogo<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(inicial.isEmpty ? 'Nova família' : 'Renomear família'),
@@ -201,7 +202,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
 
   Future<void> _desfazerFamilia(String nome, List<Map<String, Object?>> membros) async {
     if (membros.isEmpty) return setState(() => _familiasNovas.remove(nome));
-    final ok = await showDialog<bool>(
+    final ok = await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('Desfazer a família $nome?'),
@@ -341,7 +342,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
 
     return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SizedBox(width: telaLarga(context) ? 300 : 200, child: lateral),
-      const VerticalDivider(width: 1),
+      const Divisoria(),
       Expanded(
         child: familias.isEmpty
             ? const Center(child: Text('Nenhuma família. Toque em "Nova família" para criar.'))
@@ -486,7 +487,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
     if (!largo || aba == 'familias') return mestre;
     return Row(children: [
       SizedBox(width: 400, child: mestre),
-      const VerticalDivider(width: 1),
+      const Divisoria(),
       Expanded(
         child: _selecionado == null
             ? const Center(child: Text('Selecione um estudante'))
@@ -623,7 +624,7 @@ Future<String?> escolherFamilia(BuildContext context, Map<String, Object?> e) as
   final todos = await Db.estudantes();
   if (!context.mounted) return null;
   final c = TextEditingController(text: familiaDe(e) ?? '');
-  return showDialog<String>(
+  return mostrarDialogo<String>(
     context: context,
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       final tt = Theme.of(ctx).textTheme;
@@ -683,7 +684,7 @@ Future<String?> escolherFamilia(BuildContext context, Map<String, Object?> e) as
 }
 
 Future<bool> confirmarExclusaoEstudantes(BuildContext context, int n) async =>
-    await showDialog<bool>(
+    await mostrarDialogo<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         icon: const Icon(Icons.warning_amber),
@@ -704,7 +705,7 @@ Future<bool> confirmarExclusaoEstudantes(BuildContext context, int n) async =>
 
 Future<String?> _pedirNome(BuildContext context, String inicial) {
   final c = TextEditingController(text: inicial);
-  return showDialog<String>(
+  return mostrarDialogo<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: const Text('Nome do estudante'),
