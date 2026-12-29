@@ -245,6 +245,40 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
       ..showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 6)));
   }
 
+  /// Alguém da designação [d] recusou: escolhe quem (se for dupla), grava a recusa e tira o nome.
+  Future<void> _recusar(Map<String, Object?> d, Tipo t) async {
+    final est = d['estudante'] as String?, ajud = d['ajudante'] as String?;
+    final papel = await mostrarDialogo<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.person_off_outlined),
+        title: const Text('Recusou a designação?'),
+        content: const Text('A pessoa sai desta parte e fica uma rodada sem designação nova: a designação '
+            'automática só volta a escolhê-la depois que todos do grupo dela tiverem tido uma parte. '
+            'A vaga fica livre para designar outra pessoa.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+          if ((est ?? '').trim().isNotEmpty)
+            FilledButton.tonal(onPressed: () => Navigator.pop(ctx, 'estudante'), child: Text('$est recusou')),
+          if ((ajud ?? '').trim().isNotEmpty)
+            FilledButton.tonal(onPressed: () => Navigator.pop(ctx, 'ajudante'), child: Text('$ajud recusou')),
+        ],
+      ),
+    );
+    if (papel == null) return;
+    await _guardarPasso();
+    await registrarRecusa(widget.semanaId, d, papel);
+    await _alterado();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text('Recusa registrada: ${d[papel]} fica uma rodada sem designação nova. '
+            'Designe outra pessoa para a vaga.'),
+        duration: const Duration(seconds: 5),
+      ));
+  }
+
   Future<void> _limpar() async {
     final ok = await mostrarDialogo<bool>(
       context: context,
@@ -691,10 +725,18 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
           : const Icon(Icons.person_outline),
       title: Text(
         d?['estudante'] as String? ?? (comSala ? 'Designar sala $sala' : 'Designar'),
-        style: d == null ? TextStyle(color: cs.outline, fontStyle: FontStyle.italic) : null,
+        style: d?['estudante'] == null ? TextStyle(color: cs.outline, fontStyle: FontStyle.italic) : null,
       ),
       subtitle: d?['ajudante'] == null ? null : Text('${t.rotuloAjudante}: ${d!['ajudante']}'),
-      trailing: Icon(d == null ? Icons.person_add_alt : Icons.edit_outlined, size: 20),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (d != null)
+          IconButton(
+            tooltip: 'Recusou',
+            icon: const Icon(Icons.person_off_outlined, size: 20),
+            onPressed: () => _recusar(d, t),
+          ),
+        Icon(d == null ? Icons.person_add_alt : Icons.edit_outlined, size: 20),
+      ]),
       onTap: () => _designar(p, sala, d),
     );
   }

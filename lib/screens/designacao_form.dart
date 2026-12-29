@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../db.dart';
-import '../diretrizes.dart' show ajudanteSoNaParte;
+import '../diretrizes.dart'
+    show Aguardando, aguardandoRodada, ajudanteSoNaParte, carregarDiretrizes, carregarRecusas, historicoAte;
 import 'estudantes.dart' show corGrupo;
 import '../visual.dart';
 
@@ -33,6 +34,10 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
   Map<String, Ultima> _ultimas = {};
   bool _soNaParte = false;
 
+  /// Quem recusou e ainda espera a rodada do grupo: vai para o fim da lista, e o "Próximo" pula.
+  Map<String, Aguardando> _aguardando = {};
+  Set<String> get _ocupados => {...widget.nomesNaSemana, ..._aguardando.keys};
+
   @override
   void initState() {
     super.initState();
@@ -46,11 +51,14 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
     final e = await Db.estudantes();
     final u = await Db.ultimas(ate: widget.semanaData);
     final so = await ajudanteSoNaParte();
+    final ag = aguardandoRodada(e, await historicoAte(widget.semanaData), await carregarRecusas(),
+        await carregarDiretrizes(), naSemana: widget.nomesNaSemana);
     if (!mounted) return;
     setState(() {
       _estudantes = e;
       _ultimas = u;
       _soNaParte = so;
+      _aguardando = ag;
     });
   }
 
@@ -95,7 +103,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
     ..showSnackBar(const SnackBar(content: Text('Não há outra pessoa apta e livre na lista.')));
 
   void _proximoEstudante() {
-    final nome = proximoDaLista(_estudantes.where(_podeEstudante), _ultimas, widget.nomesNaSemana, _estudante);
+    final nome = proximoDaLista(_estudantes.where(_podeEstudante), _ultimas, _ocupados, _estudante);
     if (nome == null) return _semProximo();
     setState(() {
       _estudante = nome;
@@ -105,7 +113,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
 
   void _proximoAjudante() {
     final aptos = _estudantes.where((e) => _podeAjudante(e) && _duplaOk(_dados(_estudante), e));
-    final nome = proximoDaLista(aptos, _ultimas, widget.nomesNaSemana, _ajudante);
+    final nome = proximoDaLista(aptos, _ultimas, _ocupados, _ajudante);
     if (nome == null) return _semProximo();
     setState(() => _ajudante = nome);
   }
@@ -122,6 +130,7 @@ class _DesignacaoFormState extends State<DesignacaoForm> {
         filtro: filtro,
         ultimas: _ultimas,
         nomesNaSemana: widget.nomesNaSemana,
+        aguardando: _aguardando,
       ),
     );
   }
@@ -275,6 +284,7 @@ class _Seletor extends StatefulWidget {
   final bool Function(Map<String, Object?>) filtro;
   final Map<String, Ultima> ultimas;
   final Set<String> nomesNaSemana;
+  final Map<String, Aguardando> aguardando;
 
   const _Seletor({
     required this.titulo,
@@ -282,6 +292,7 @@ class _Seletor extends StatefulWidget {
     required this.filtro,
     required this.ultimas,
     required this.nomesNaSemana,
+    this.aguardando = const {},
     this.dica = 'Ordem: há mais tempo sem parte primeiro (conta como estudante ou ajudante)',
   });
 
@@ -301,7 +312,7 @@ class _SeletorState extends State<_Seletor> {
           .where((e) => _todos || widget.filtro(e))
           .where((e) => (e['nome'] as String).toLowerCase().contains(_busca.toLowerCase())),
       widget.ultimas,
-      widget.nomesNaSemana,
+      {...widget.nomesNaSemana, ...widget.aguardando.keys},
     );
     return Dialog(
       child: ConstrainedBox(
@@ -346,6 +357,8 @@ class _SeletorState extends State<_Seletor> {
                           descricaoNivel(e),
                           u == null ? 'Nunca designado' : '${dataBr(u.data)} · ${tipoDe(u.tipo).nome}${u.comoAjudante ? ' (aj.)' : ''}',
                           if (naSemana) 'já designado nesta semana',
+                          if (widget.aguardando[nome] case final ag?)
+                            'recusou em ${dataBr(ag.recusa.data)}, aguarda a rodada (faltam ${ag.faltam.length})',
                           if (e['ativo'] != 1) 'inativo',
                         ].join(' · ')),
                         trailing: naSemana ? Icon(Icons.warning_amber, color: cs.error) : null,

@@ -54,6 +54,11 @@ void main() {
       for (final d in [DateTime(2026, 11, 30), DateTime(2026, 12, 7), DateTime(2026, 12, 14)]) {
         final s = await Db.novaSemana(d);
         if (d.day != 14) await designarSemana(s);
+        if (d.day == 7) {
+          final ini = (await Db.partes(s)).firstWhere((p) => p['tipo'] == 'iniciando');
+          final des = (await Db.designacoesDaSemana(s)).firstWhere((x) => x['parte_id'] == ini['id']);
+          await registrarRecusa(s, des, 'ajudante');
+        }
       }
     });
 

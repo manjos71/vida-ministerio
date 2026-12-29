@@ -322,6 +322,96 @@ String nomeVaga(String chave) => switch (chave) {
       _ => tipoDe(chave).nome,
     };
 
+// ---------- Recusas ----------
+
+/// Alguém recusou uma designação: fica uma rodada do grupo sem designação nova.
+class Recusa {
+  final int? id;
+  final int? semanaId;
+  final String data, nome, tipo, papel;
+  const Recusa(this.data, this.nome, this.tipo, this.papel, {this.id, this.semanaId});
+
+  factory Recusa.doBanco(Map<String, Object?> r) => Recusa(
+      r['data'] as String, (r['nome'] as String).trim(), r['tipo'] as String, r['papel'] as String,
+      id: r['id'] as int?, semanaId: r['semana_id'] as int?);
+
+  /// Ex.: "Iniciando conversas" ou "Ajudante · Iniciando conversas".
+  String get descricao {
+    final t = tipoDe(tipo);
+    return papel == 'ajudante' ? '${t.rotuloAjudante} · ${t.nome}' : t.nome;
+  }
+}
+
+Future<List<Recusa>> carregarRecusas() async =>
+    [for (final r in await Db.db.query('recusas', orderBy: 'data, id')) Recusa.doBanco(r)];
+
+/// A pessoa ([papel] = 'estudante' ou 'ajudante') da designação [d] recusou: grava a recusa e tira o
+/// nome da parte (o outro da dupla continua). A vaga fica livre para designar outra pessoa.
+Future<void> registrarRecusa(int semanaId, Map<String, Object?> d, String papel) async {
+  final nome = (d[papel] as String?)?.trim();
+  if (nome == null || nome.isEmpty) return;
+  final semana = (await Db.semana(semanaId))!;
+  final parte = (await Db.db.query('partes', where: 'id = ?', whereArgs: [d['parte_id']])).first;
+  await Db.db.transaction((t) async {
+    await t.insert('recusas', {
+      'semana_id': semanaId, 'data': semana['data'], 'nome': nome, 'tipo': parte['tipo'], 'papel': papel,
+    });
+    final outro = papel == 'estudante' ? d['ajudante'] : d['estudante'];
+    if (((outro as String?) ?? '').trim().isEmpty) {
+      await t.delete('designacoes', where: 'id = ?', whereArgs: [d['id']]);
+    } else {
+      await t.update('designacoes', {papel: null}, where: 'id = ?', whereArgs: [d['id']]);
+    }
+  });
+}
+
+/// Quem recusou e ainda espera a rodada: a última recusa e quem do grupo ainda não teve parte desde ela.
+typedef Aguardando = ({Recusa recusa, List<String> faltam});
+
+/// Depois de recusar, a pessoa fica sem designação nova até todos os outros ativos do grupo dela
+/// (que têm alguma parte marcada no cadastro) terem tido uma parte depois da semana da recusa
+/// (a rodada começa na semana seguinte; as partes da própria semana não contam).
+/// [naSemana]: quem já tem parte na semana que está sendo designada (conta como já teve).
+/// Oração e presidência não contam como parte.
+/// Última recusa de cada pessoa.
+Map<String, Recusa> ultimaRecusa(List<Recusa> recusas) {
+  final r = <String, Recusa>{};
+  for (final x in recusas) {
+    if (r[x.nome] == null || x.data.compareTo(r[x.nome]!.data) >= 0) r[x.nome] = x;
+  }
+  return r;
+}
+
+Map<String, Aguardando> aguardandoRodada(
+  List<Map<String, Object?>> estudantes,
+  Map<String, List<Evento>> historico,
+  List<Recusa> recusas,
+  List<Diretriz> diretrizes, {
+  Set<String> naSemana = const {},
+}) {
+  final ultima = ultimaRecusa(recusas);
+  final porNome = {for (final e in estudantes) (e['nome'] as String).trim(): e};
+  final r = <String, Aguardando>{};
+  for (final MapEntry(key: nome, value: recusa) in ultima.entries) {
+    final e = porNome[nome];
+    final g = e?['grupo'];
+    if (e == null || g == null) continue;
+    final faltam = [
+      for (final o in estudantes)
+        if (o['ativo'] == 1 &&
+            o['grupo'] == g &&
+            (o['nome'] as String).trim() != nome &&
+            !naSemana.contains(o['nome']) &&
+            vagasDe(o, diretrizes).isNotEmpty &&
+            !(historico[(o['nome'] as String).trim()] ?? const <Evento>[])
+                .any((ev) => ev.chave != 'oracao' && ev.chave != 'presidente' && ev.data.compareTo(recusa.data) > 0))
+          o['nome'] as String,
+    ]..sort();
+    if (faltam.isNotEmpty) r[nome] = (recusa: recusa, faltam: faltam);
+  }
+  return r;
+}
+
 // ---------- Quem está ficando para trás ----------
 
 /// Pessoa que o grupo está deixando para trás: desde a última designação dela (ou desde sempre, se
@@ -371,7 +461,10 @@ class RetratoSemana {
   final int semanaId;
   final Map<String, Object?> funcoes;
   final List<Map<String, Object?>> designacoes;
-  const RetratoSemana._(this.semanaId, this.funcoes, this.designacoes);
+
+  /// Recusas registradas na semana: desfazer uma recusa devolve a pessoa e apaga a recusa.
+  final List<Map<String, Object?>> recusas;
+  const RetratoSemana._(this.semanaId, this.funcoes, this.designacoes, this.recusas);
 
   static Future<RetratoSemana> tirar(int semanaId) async {
     final semana = (await Db.semana(semanaId))!;
@@ -379,6 +472,7 @@ class RetratoSemana {
       semanaId,
       {for (final f in funcoesSemana) f.$1: semana[f.$1]},
       [for (final d in await Db.designacoesDaSemana(semanaId)) Map<String, Object?>.from(d)],
+      [for (final r in await Db.db.query('recusas', where: 'semana_id = ?', whereArgs: [semanaId])) Map.of(r)],
     );
   }
 
@@ -394,6 +488,10 @@ class RetratoSemana {
         await t.insert('designacoes', d);
       }
       await t.update('semanas', funcoes, where: 'id = ?', whereArgs: [semanaId]);
+      await t.delete('recusas', where: 'semana_id = ?', whereArgs: [semanaId]);
+      for (final r in recusas) {
+        await t.insert('recusas', r);
+      }
     });
   }
 }
@@ -457,9 +555,14 @@ Future<ResultadoAutomatico> designarSemana(int semanaId) async {
 
   var preenchidas = 0;
   final vazias = <String>[];
+  // Quem recusou e ainda espera a rodada do grupo não recebe designação nova.
+  final aguardando =
+      aguardandoRodada(estudantes, historico, await carregarRecusas(), diretrizes, naSemana: comParte).keys.toSet();
 
   String? escolher(Vaga v, bool Function(Map<String, Object?>) pode, Set<String> ocupados) {
-    final aptos = estudantes.where((e) => !ocupados.contains(e['nome']) && pode(e)).toList();
+    final aptos = estudantes
+        .where((e) => !ocupados.contains(e['nome']) && !aguardando.contains((e['nome'] as String).trim()) && pode(e))
+        .toList();
     if (aptos.isEmpty) return null;
     final nome = ordenarCandidatos(aptos, v, diretrizes, historico).first['nome'] as String;
     preenchidas++;

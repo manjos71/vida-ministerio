@@ -7,9 +7,20 @@ import 'db.dart';
 import 'visual.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '3.1.0';
+const versaoApp = '3.2.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('3.2.0', '29/12/2026', [
+    'Botão "Recusou" (pessoa riscada) ao lado de cada designação da semana. A pessoa sai da parte '
+        '(o outro da dupla continua) e a vaga fica livre para designar outra.',
+    'Quem recusou fica uma rodada sem designação nova: a designação automática só volta a escolher a pessoa '
+        'depois que todos do grupo dela tiverem tido uma parte nas semanas seguintes à recusa.',
+    'Na aba Listas, quem recusou aparece no fim, em vermelho, com a data da recusa e quantos do grupo ainda '
+        'faltam. Depois da rodada, aparece a última recusa.',
+    'Ao escolher uma pessoa à mão, quem espera a rodada vai para o fim da lista, com aviso, e o '
+        '"Próximo da lista" pula essa pessoa.',
+    'O Desfazer da semana também desfaz a recusa.',
+  ]),
   ('3.1.0', '29/12/2026', [
     'Nova aba "Listas" em Estudantes, depois de Famílias: escolha Irmãs, Irmãos, Servos ou Anciãos e veja '
         'os ativos de quem está há mais tempo sem designação para quem teve a mais recente.',

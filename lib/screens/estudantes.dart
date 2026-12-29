@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../db.dart';
-import '../diretrizes.dart' show Diretriz, Evento, carregarDiretrizes, chaveVaga, historicoAte, nomeVaga, proximaParte;
+import '../diretrizes.dart'
+    show Aguardando, Diretriz, Evento, Recusa, aguardandoRodada, ultimaRecusa, carregarDiretrizes, carregarRecusas, chaveVaga, historicoAte, nomeVaga, proximaParte;
 import '../layout.dart';
 import '../lista_txt.dart';
 import '../visual.dart';
@@ -1023,6 +1024,8 @@ class _ListasState extends State<_Listas> {
   Map<String, Ultima> _ultimas = {};
   Map<String, List<Evento>> _historico = {};
   List<Diretriz> _diretrizes = [];
+  Map<String, Aguardando> _aguardando = {};
+  Map<String, Recusa> _recusas = {};
   bool _carregado = false;
 
   @override
@@ -1042,11 +1045,14 @@ class _ListasState extends State<_Listas> {
     final u = await Db.ultimas();
     final h = await historicoAte('9999-12-31');
     final d = await carregarDiretrizes();
+    final r = await carregarRecusas();
     if (!mounted) return;
     setState(() {
       _ultimas = {for (final e in u.entries) e.key.trim(): e.value};
       _historico = h;
       _diretrizes = d;
+      _aguardando = aguardandoRodada(widget.estudantes, h, r, d);
+      _recusas = ultimaRecusa(r);
       _carregado = true;
     });
   }
@@ -1066,6 +1072,9 @@ class _ListasState extends State<_Listas> {
           for (final e in widget.estudantes)
             if (e['ativo'] == 1 && e['grupo'] == _grupo) e,
         ]..sort((a, b) {
+          // Quem recusou e espera a rodada vai para o fim: não é a vez dele.
+          final ra = _aguardando.containsKey(a['nome']) ? 1 : 0, rb = _aguardando.containsKey(b['nome']) ? 1 : 0;
+          if (ra != rb) return ra - rb;
           final ua = _ultimas[a['nome']]?.data ?? '', ub = _ultimas[b['nome']]?.data ?? '';
           final c = ua.compareTo(ub);
           return c != 0 ? c : (a['nome'] as String).compareTo(b['nome'] as String);
@@ -1086,7 +1095,8 @@ class _ListasState extends State<_Listas> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
           child: Text(
-            'Ativos, de quem está há mais tempo sem designação para quem teve a mais recente. '
+            'Ativos, de quem está há mais tempo sem designação para quem teve a mais recente; quem recusou e '
+          'espera a rodada do grupo fica no fim. '
             'A próxima parte segue as diretrizes (ciclo, balanceamento e "há mais tempo sem fazer essa parte").',
             style: tt.bodySmall,
           ),
@@ -1105,6 +1115,8 @@ class _ListasState extends State<_Listas> {
                     final u = _ultimas[nome];
                     final prox = proximaParte(e, _historico[nome] ?? const [], _diretrizes);
                     final agendada = u != null && u.data.compareTo(hoje) > 0;
+                    final ag = _aguardando[nome];
+                    final rec = _recusas[nome];
                     return Card(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1132,6 +1144,25 @@ class _ListasState extends State<_Listas> {
                                           '${fmtData.format(DateTime.parse(u.data))}${agendada ? ' (agendada)' : ''} · ${_descUltima(u)}',
                                           style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                                         ),
+                                  if (ag != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        'Recusou em ${fmtData.format(DateTime.parse(ag.recusa.data))} '
+                                        '(${ag.recusa.descricao}) · aguarda a rodada: '
+                                        'falta${ag.faltam.length == 1 ? '' : 'm'} ${ag.faltam.length} do grupo',
+                                        style: tt.bodySmall?.copyWith(color: cs.error, fontWeight: FontWeight.w500),
+                                      ),
+                                    ),
+                                  if (ag == null && rec != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 2),
+                                      child: Text(
+                                        'Última recusa: ${fmtData.format(DateTime.parse(rec.data))} (${rec.descricao}) · '
+                                        'rodada cumprida',
+                                        style: tt.bodySmall?.copyWith(color: cs.outline),
+                                      ),
+                                    ),
                                 ],
                               ),
                             ),
@@ -1146,7 +1177,8 @@ class _ListasState extends State<_Listas> {
                                   : Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text('Próxima', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                                        Text(ag == null ? 'Próxima' : 'Próxima, depois da rodada',
+                                            style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
                                         Text(
                                           nomeVaga(prox.chave),
                                           style: tt.bodyMedium?.copyWith(

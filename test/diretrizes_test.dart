@@ -55,6 +55,70 @@ void main() {
     expect(proximaParte(semNada, const [], d), isNull);
   });
 
+  test('recusou: sai da parte, fica uma rodada do grupo sem designação automática; desfazer devolve', () async {
+    await bancoNovo();
+    for (final (nome, grupo) in [('Carlos', 'anciao'), ('Pedro', 'anciao'), ('João', 'irmao'), ('Lucas', 'irmao'), ('Rui', 'irmao')]) {
+      await Db.salvarEstudante(comGrupo({'nome': nome, 'ativo': 1}, grupo)..['experiente'] = 1);
+    }
+    Future<int> semanaSoLeitura(DateTime d) async {
+      final s = await Db.novaSemana(d);
+      await Db.db.delete('partes', where: "semana_id = ? AND tipo <> 'leitura'", whereArgs: [s]);
+      return s;
+    }
+
+    Future<String?> leitor(int s) async => (await Db.designacoesDaSemana(s)).firstOrNull?['estudante'] as String?;
+
+    final s1 = await semanaSoLeitura(DateTime(2026, 12, 7));
+    await Db.salvarDesignacao({
+      'parte_id': (await Db.partes(s1)).single['id'], 'sala': 'A', 'estudante': 'João'});
+    final antes = await RetratoSemana.tirar(s1);
+    await registrarRecusa(s1, (await Db.designacoesDaSemana(s1)).single, 'estudante');
+    expect(await Db.designacoesDaSemana(s1), isEmpty);
+    final recusas = await carregarRecusas();
+    expect((recusas.single.nome, recusas.single.data, recusas.single.tipo), ('João', '2026-12-07', 'leitura'));
+
+    // Na mesma semana, a automática escolhe outro irmão.
+    await designarSemana(s1);
+    final outro = await leitor(s1);
+    expect(outro, isNot('João'));
+    // Semana seguinte: ainda falta um irmão ter parte desde a recusa, então João continua fora.
+    final s2 = await semanaSoLeitura(DateTime(2026, 12, 14));
+    await designarSemana(s2);
+    expect(await leitor(s2), isNot(anyOf('João', outro)));
+    // A parte do outro na própria semana da recusa não conta para a rodada: ele ainda falta.
+    final s3 = await semanaSoLeitura(DateTime(2026, 12, 21));
+    await designarSemana(s3);
+    expect(await leitor(s3), outro);
+    // Todos do grupo já tiveram parte depois da recusa: João volta (está há mais tempo sem ler).
+    final s4 = await semanaSoLeitura(DateTime(2026, 12, 28));
+    final ag = aguardandoRodada(await Db.estudantes(), await historicoAte('2026-12-28'), await carregarRecusas(),
+        await carregarDiretrizes());
+    expect(ag, isEmpty);
+    await designarSemana(s4);
+    expect(await leitor(s4), 'João');
+
+    // Desfazer a recusa (foto de antes): João volta à parte e a recusa some.
+    await antes.restaurar();
+    expect(await leitor(s1), 'João');
+    expect(await carregarRecusas(), isEmpty);
+  });
+
+  test('recusou o ajudante: a parte fica com o estudante; aguardando aparece com quem falta', () async {
+    await bancoNovo();
+    for (final n in ['Ana', 'Bia', 'Clara']) {
+      await Db.salvarEstudante(comGrupo({'nome': n, 'ativo': 1}, 'irma')..['experiente'] = 1);
+    }
+    final s = await Db.novaSemana(DateTime(2026, 12, 7));
+    final ini = (await Db.partes(s)).firstWhere((p) => p['tipo'] == 'iniciando');
+    await Db.salvarDesignacao({'parte_id': ini['id'], 'sala': 'A', 'estudante': 'Ana', 'ajudante': 'Bia'});
+    await registrarRecusa(s, (await Db.designacoesDaSemana(s)).single, 'ajudante');
+    final d = (await Db.designacoesDaSemana(s)).single;
+    expect((d['estudante'], d['ajudante']), ('Ana', null));
+    final ag = aguardandoRodada(await Db.estudantes(), await historicoAte('9999-12-31'), await carregarRecusas(),
+        await carregarDiretrizes());
+    expect(ag['Bia']!.faltam, ['Ana', 'Clara']); // a parte de Ana na semana da recusa não conta
+  });
+
   test('prioridade: a diretriz de cima pesa mais', () {
     final candidatos = [
       {'nome': 'Ana'},

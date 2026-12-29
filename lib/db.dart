@@ -347,7 +347,7 @@ class Db {
     final dir = await getDatabasesPath();
     db = await openDatabase(
       p.join(dir, 'vida_ministerio.db'),
-      version: 14,
+      version: 15,
       onCreate: (d, _) async {
         await _criarTabelas(d);
         await _migrarV2(d);
@@ -362,6 +362,7 @@ class Db {
         await _migrarV12(d);
         await _migrarV13(d);
         await dadosV14(d);
+        await _migrarV15(d);
       },
       onUpgrade: (d, antiga, _) async {
         if (antiga < 2) await _migrarV2(d);
@@ -377,6 +378,7 @@ class Db {
         if (antiga < 12) await _migrarV12(d);
         if (antiga < 13) await _migrarV13(d);
         if (antiga < 14) await dadosV14(d);
+        if (antiga < 15) await _migrarV15(d);
       },
     );
     await carregarConfig();
@@ -457,6 +459,10 @@ class Db {
       d.execute('ALTER TABLE estudantes ADD COLUMN familia TEXT');
 
   /// Diretrizes da designação automática, já com as do exemplo combinado (dá para mudar tudo depois).
+  /// Recusas: quem recusou uma designação, em que semana e em qual parte.
+  static Future<void> _migrarV15(Database d) => d.execute('''CREATE TABLE IF NOT EXISTS recusas(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, semana_id INTEGER, data TEXT, nome TEXT, tipo TEXT, papel TEXT)''');
+
   /// Regra "Ajudante só nas partes que faz" (já ligada). Só dados: também roda ao restaurar backup antigo.
   static Future<void> dadosV14(DatabaseExecutor d) =>
       _semearRegras(d, [('ajudante_na_parte', 'Ajudante só nas partes que faz', null, <String>[])]);
