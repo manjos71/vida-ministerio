@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../db.dart';
-import '../diretrizes.dart' show chaveVaga;
+import '../diretrizes.dart' show Diretriz, Evento, carregarDiretrizes, chaveVaga, historicoAte, nomeVaga, proximaParte;
 import '../layout.dart';
 import '../lista_txt.dart';
 import '../visual.dart';
@@ -23,12 +23,14 @@ const _abas = [
   ('irmao', 'Irmãos'),
   ('irma', 'Irmãs'),
   ('familias', 'Famílias'),
+  ('listas', 'Listas'),
 ];
 
 bool _naAba(String aba, Map<String, Object?> e) => switch (aba) {
       'todos' => true,
       'sem' => e['grupo'] == null,
       'familias' => familiaDe(e) != null,
+      'listas' => false,
       final g => e['grupo'] == g,
     };
 
@@ -397,11 +399,13 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
           tabs: [
             for (final a in _abas)
               Tab(
-                  text: '${a.$2} (${a.$1 == 'familias' ? _familias().length : filtrados.where((e) => _naAba(a.$1, e)).length})'),
+                  text: a.$1 == 'listas'
+                      ? a.$2
+                      : '${a.$2} (${a.$1 == 'familias' ? _familias().length : filtrados.where((e) => _naAba(a.$1, e)).length})'),
           ],
         ),
       ),
-      floatingActionButton: _selecionando
+      floatingActionButton: _selecionando || aba == 'listas'
           ? null
           : aba == 'familias'
           ? FloatingActionButton.extended(
@@ -416,7 +420,9 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
               icon: const Icon(Icons.person_add),
               label: const Text('Novo'),
             ),
-      body: Column(children: [
+      body: aba == 'listas'
+          ? _Listas(estudantes: _todos)
+          : Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
           child: Row(children: [
@@ -484,7 +490,7 @@ class _EstudantesPageState extends State<EstudantesPage> with SingleTickerProvid
         ),
       ]),
     );
-    if (!largo || aba == 'familias') return mestre;
+    if (!largo || aba == 'familias' || aba == 'listas') return mestre;
     return Row(children: [
       SizedBox(width: 400, child: mestre),
       const Divisoria(),
@@ -998,5 +1004,172 @@ class GraficoPartes extends StatelessWidget {
         ]),
       );
     });
+  }
+}
+
+/// Aba Listas: os estudantes de um grupo, de quem está há mais tempo sem designação para quem teve
+/// a mais recente, com a última designação e a próxima parte indicada pelas diretrizes.
+class _Listas extends StatefulWidget {
+  final List<Map<String, Object?>> estudantes;
+  const _Listas({required this.estudantes});
+
+  @override
+  State<_Listas> createState() => _ListasState();
+}
+
+class _ListasState extends State<_Listas> {
+  static const _grupos = [('irma', 'Irmãs'), ('irmao', 'Irmãos'), ('servo', 'Servos'), ('anciao', 'Anciãos')];
+  String _grupo = 'irma';
+  Map<String, Ultima> _ultimas = {};
+  Map<String, List<Evento>> _historico = {};
+  List<Diretriz> _diretrizes = [];
+  bool _carregado = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Db.semanasAlteradas.addListener(_carregar);
+    _carregar();
+  }
+
+  @override
+  void dispose() {
+    Db.semanasAlteradas.removeListener(_carregar);
+    super.dispose();
+  }
+
+  Future<void> _carregar() async {
+    final u = await Db.ultimas();
+    final h = await historicoAte('9999-12-31');
+    final d = await carregarDiretrizes();
+    if (!mounted) return;
+    setState(() {
+      _ultimas = {for (final e in u.entries) e.key.trim(): e.value};
+      _historico = h;
+      _diretrizes = d;
+      _carregado = true;
+    });
+  }
+
+  String _descUltima(Ultima u) {
+    final t = tipoDe(u.tipo);
+    return u.comoAjudante ? '${t.rotuloAjudante} · ${t.nome}' : t.nome;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final hoje = fmtIso.format(DateTime.now());
+    final lista =
+        [
+          for (final e in widget.estudantes)
+            if (e['ativo'] == 1 && e['grupo'] == _grupo) e,
+        ]..sort((a, b) {
+          final ua = _ultimas[a['nome']]?.data ?? '', ub = _ultimas[b['nome']]?.data ?? '';
+          final c = ua.compareTo(ub);
+          return c != 0 ? c : (a['nome'] as String).compareTo(b['nome'] as String);
+        });
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: SegmentedButton<String>(
+            segments: [for (final g in _grupos) ButtonSegment(value: g.$1, label: Text(g.$2))],
+            selected: {_grupo},
+            showSelectedIcon: false,
+            onSelectionChanged: (s) => setState(() => _grupo = s.first),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+          child: Text(
+            'Ativos, de quem está há mais tempo sem designação para quem teve a mais recente. '
+            'A próxima parte segue as diretrizes (ciclo, balanceamento e "há mais tempo sem fazer essa parte").',
+            style: tt.bodySmall,
+          ),
+        ),
+        Expanded(
+          child: !_carregado
+              ? const Center(child: CircularProgressIndicator())
+              : lista.isEmpty
+              ? const Center(child: Text('Nenhum estudante ativo neste grupo'))
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                  itemCount: lista.length,
+                  itemBuilder: (_, i) {
+                    final e = lista[i];
+                    final nome = e['nome'] as String;
+                    final u = _ultimas[nome];
+                    final prox = proximaParte(e, _historico[nome] ?? const [], _diretrizes);
+                    final agendada = u != null && u.data.compareTo(hoje) > 0;
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 28,
+                              child: Text(
+                                '${i + 1}',
+                                style: tt.titleSmall?.copyWith(color: cs.onSurfaceVariant),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(nome, style: tt.bodyLarge?.copyWith(fontWeight: FontWeight.w600)),
+                                  const SizedBox(height: 2),
+                                  u == null
+                                      ? Text('Nunca designado(a)', style: tt.bodySmall?.copyWith(color: cs.error))
+                                      : Text(
+                                          '${fmtData.format(DateTime.parse(u.data))}${agendada ? ' (agendada)' : ''} · ${_descUltima(u)}',
+                                          style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                                        ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              flex: 4,
+                              child: prox == null
+                                  ? Text(
+                                      'Sem partes marcadas no cadastro',
+                                      style: tt.bodySmall?.copyWith(color: cs.outline),
+                                    )
+                                  : Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Próxima', style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+                                        Text(
+                                          nomeVaga(prox.chave),
+                                          style: tt.bodyMedium?.copyWith(
+                                            color: cs.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        if (prox.motivo != null)
+                                          Text(
+                                            'pela diretriz "${prox.motivo!.nome}"',
+                                            style: tt.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                                          ),
+                                      ],
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
   }
 }

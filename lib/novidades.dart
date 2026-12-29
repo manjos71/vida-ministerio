@@ -7,9 +7,15 @@ import 'db.dart';
 import 'visual.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '3.0.0';
+const versaoApp = '3.1.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('3.1.0', '29/12/2026', [
+    'Nova aba "Listas" em Estudantes, depois de Famílias: escolha Irmãs, Irmãos, Servos ou Anciãos e veja '
+        'os ativos de quem está há mais tempo sem designação para quem teve a mais recente.',
+    'Cada um mostra a data e qual foi a última designação, e a próxima parte indicada pelas diretrizes '
+        '(ciclo, balanceamento e "há mais tempo sem fazer essa parte"), com a diretriz que decidiu.',
+  ]),
   ('3.0.0', '10/12/2026', [
     'Visual novo em todo o app, mais limpo e moderno: fonte Inter, cantos arredondados contínuos e '
         'fundo com luz suave.',

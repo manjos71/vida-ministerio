@@ -73,6 +73,10 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await assentar();
     await foto('1_estudantes');
+    await tester.ensureVisible(find.text('Listas'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Listas'));
+    await foto('1b_listas');
     for (final (i, aba) in [(1, 'Semanas'), (2, 'Estatísticas'), (4, 'Configurações')]) {
       await tester.tap(find.text(aba).last);
       await foto('${i + 1}_${aba.toLowerCase()}');

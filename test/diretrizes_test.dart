@@ -37,6 +37,24 @@ void main() {
     expect(distanciaNoCiclo(ciclo, 'leitura', passos(['iniciando'])), 0); // vaga fora do ciclo: empate
   });
 
+  test('próxima parte (aba Listas): segue o ciclo e, fora dele, as outras diretrizes', () async {
+    await bancoNovo();
+    final d = await carregarDiretrizes(); // as do exemplo: ciclo do ministério ligado
+    final ana = comGrupo({'nome': 'Ana', 'ativo': 1}, 'irma');
+    expect(proximaParte(ana, passos(['iniciando']), d)!.chave, 'ajudante');
+    expect(proximaParte(ana, passos(['iniciando', 'ajudante']), d)!.chave, 'cultivando');
+    final p = proximaParte(ana, passos(['cultivando', 'ajudante']), d)!;
+    expect((p.chave, p.motivo?.tipo), ('discipulos', 'ciclo'));
+    // Sem a atribuição da parte da vez: "há mais tempo sem fazer essa parte" vem antes do ciclo
+    // e escolhe entre as que ela nunca fez; o ciclo desempata.
+    expect(proximaParte({...ana, 'revisita': 0}, passos(['iniciando', 'ajudante']), d)!.chave, 'discipulos');
+    // Ancião: partes de ancião; sem nada marcado, não há próxima.
+    final carlos = comGrupo({'nome': 'Carlos', 'ativo': 1}, 'anciao');
+    expect(vagasDe(carlos, d), contains('tesouros'));
+    final semNada = {for (final e in carlos.entries) e.key: ['ativo', 'grupo', 'nome'].contains(e.key) ? e.value : 0};
+    expect(proximaParte(semNada, const [], d), isNull);
+  });
+
   test('prioridade: a diretriz de cima pesa mais', () {
     final candidatos = [
       {'nome': 'Ana'},

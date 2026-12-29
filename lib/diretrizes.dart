@@ -271,6 +271,57 @@ List<Map<String, Object?>> ordenarCandidatos(
     });
 }
 
+// ---------- Próxima parte de cada um (aba Listas) ----------
+
+/// Próxima parte indicada para alguém e a diretriz que decidiu (null se nenhuma decidiu).
+typedef Proxima = ({String chave, Diretriz? motivo});
+
+/// Partes que [e] pode receber, como chaves de vaga: as do cadastro, e Ajudante (ou Leitor) se marcado.
+/// Respeita a regra "Grupo sem partes numa seção". "Outra parte do ministério" fica de fora.
+List<String> vagasDe(Map<String, Object?> e, List<Diretriz> diretrizes) {
+  bool barrado(Tipo t) => diretrizes.any((d) =>
+      d.ativa && d.tipo == 'grupo_sem_secao' && d.grupo == e['grupo'] && d.etapas.contains(t.secao));
+  return [
+    for (final t in tipos)
+      if (t.id != 'ministerio' && t.pode(e) && !barrado(t)) t.id,
+    if (e['ajudante'] == 1 && e['grupo'] != null) 'ajudante',
+    if (podeLeitor(e)) 'leitor_estudo',
+  ];
+}
+
+/// A parte que vem a seguir para [e], pelas diretrizes que olham o histórico da própria pessoa
+/// (ciclo, balanceamento e "há mais tempo sem fazer essa parte"), na ordem de prioridade.
+/// As outras comparam pessoas entre si e não mudam qual parte é a próxima.
+Proxima? proximaParte(Map<String, Object?> e, List<Evento> ev, List<Diretriz> diretrizes) {
+  final vagas = vagasDe(e, diretrizes);
+  if (vagas.isEmpty) return null;
+  const pessoais = {'ciclo', 'menos_fez', 'mais_tempo_parte'};
+  var restantes = vagas;
+  for (final d in diretrizes) {
+    if (!d.ativa || !pessoais.contains(d.tipo) || (d.grupo != null && d.grupo != e['grupo'])) continue;
+    // Ciclo e balanceamento: as partes que não estão na diretriz ficam depois das que estão.
+    Comparable<Object> valor(String v) =>
+        d.tipo != 'mais_tempo_parte' && !d.etapas.contains(v) ? 1 << 30 : _valor(d, Vaga(v), e, ev);
+    final valores = {for (final v in restantes) v: valor(v)};
+    final melhor = valores.values.reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+    final empatadas = [for (final v in restantes) if (valores[v]!.compareTo(melhor) == 0) v];
+    if (empatadas.length < restantes.length) {
+      restantes = empatadas;
+      if (restantes.length == 1) return (chave: restantes.single, motivo: d);
+    }
+  }
+  return (chave: restantes.first, motivo: null);
+}
+
+/// Nome de uma chave de vaga para mostrar.
+String nomeVaga(String chave) => switch (chave) {
+      'ajudante' => 'Ajudante',
+      'leitor_estudo' => 'Leitor do estudo bíblico',
+      'presidente' => 'Presidente',
+      'oracao' => 'Oração',
+      _ => tipoDe(chave).nome,
+    };
+
 // ---------- Quem está ficando para trás ----------
 
 /// Pessoa que o grupo está deixando para trás: desde a última designação dela (ou desde sempre, se
