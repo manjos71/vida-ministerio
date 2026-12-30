@@ -162,7 +162,6 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
   Map<String, Object?>? _semana;
   List<Map<String, Object?>> _partes = [];
   List<Map<String, Object?>> _des = [];
-  List<Esquecido> _esquecidos = [];
 
   /// Foto da semana antes de cada mudança ainda não salva: o desfazer volta um passo por vez.
   final _passos = <RetratoSemana>[];
@@ -191,13 +190,11 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
     final s = await Db.semana(widget.semanaId);
     final p = await Db.partes(widget.semanaId);
     final d = await Db.designacoesDaSemana(widget.semanaId);
-    final esq = esquecidos(await Db.estudantes(), await historicoAte('9999-12-31'));
     if (!mounted) return;
     setState(() {
       _semana = s;
       _partes = p;
       _des = d;
-      _esquecidos = esq;
     });
   }
 
@@ -304,43 +301,6 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
         content: Text(n == 0 ? 'A semana já estava sem designações.' : '$n nome(s) tirados da semana.'),
         duration: const Duration(seconds: 4),
       ));
-  }
-
-  Widget _avisoEsquecidos(ColorScheme cs) {
-    final n = _esquecidos.length;
-    String plural(String g) => switch (g) {
-          'anciao' => 'anciãos',
-          'servo' => 'servos',
-          'irmao' => 'irmãos',
-          'irma' => 'irmãs',
-          _ => 'do grupo',
-        };
-    return Card(
-      margin: const EdgeInsets.only(top: 12),
-      color: cs.tertiaryContainer,
-      child: ExpansionTile(
-        leading: Icon(Icons.warning_amber_rounded, color: cs.onTertiaryContainer),
-        iconColor: cs.onTertiaryContainer,
-        collapsedIconColor: cs.onTertiaryContainer,
-        title: Text(n == 1 ? '1 pessoa ficando para trás' : '$n pessoas ficando para trás',
-            style: TextStyle(color: cs.onTertiaryContainer, fontWeight: FontWeight.w600)),
-        subtitle: Text('Todos do grupo dela já foram designados depois dela, e alguns já repetiram.',
-            style: TextStyle(color: cs.onTertiaryContainer)),
-        children: [
-          for (final e in _esquecidos)
-            ListTile(
-              dense: true,
-              textColor: cs.onTertiaryContainer,
-              title: Text('${e.nome} · ${nomeGrupo(e.grupo)}'),
-              subtitle: Text([
-                e.ultima == null ? 'Nunca designado(a).' : 'Última parte na semana de ${dataBr(e.ultima)}.',
-                'Desde então todos os ${plural(e.grupo)} tiveram parte; '
-                    '${e.repetiram.join(', ')} já ${e.repetiram.length == 1 ? 'teve' : 'tiveram'} duas ou mais.',
-              ].join(' ')),
-            ),
-        ],
-      ),
-    );
   }
 
   /// Troca o presidente ou a oração pelo próximo da lista de escolha.
@@ -657,7 +617,6 @@ class _SemanaDetalheState extends State<SemanaDetalhe> {
                 ),
               ),
             ),
-          if (_esquecidos.isNotEmpty) _avisoEsquecidos(cs),
           _cartaoFuncoes(funcoesSemana.take(2).toList(), cs),
           ...itens,
           if (_partes.isNotEmpty) _cartaoFuncoes([funcoesSemana.last], cs),

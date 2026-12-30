@@ -7,9 +7,16 @@ import 'db.dart';
 import 'visual.dart';
 
 /// Igual ao `version:` do pubspec.yaml (sem o +build). A versão nova vai no topo de [novidades].
-const versaoApp = '3.2.0';
+const versaoApp = '3.3.0';
 
 const novidades = <(String versao, String data, List<String> itens)>[
+  ('3.3.0', '30/12/2026', [
+    'Saiu da semana o aviso de quem está ficando para trás.',
+    'Na aba Listas, quem não tem nenhuma parte marcada no cadastro aparece em vermelho: '
+        'a designação automática não escolhe essa pessoa até marcar as partes que ela faz.',
+    'Atualização no Android corrigida: o app pede a permissão de instalar antes de baixar e, ao voltar '
+        'da tela do Android, continua sozinho. Se o arquivo já foi baixado, não baixa de novo.',
+  ]),
   ('3.2.0', '29/12/2026', [
     'Botão "Recusou" (pessoa riscada) ao lado de cada designação da semana. A pessoa sai da parte '
         '(o outro da dupla continua) e a vaga fica livre para designar outra.',

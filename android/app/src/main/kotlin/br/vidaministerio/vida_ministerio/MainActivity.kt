@@ -11,6 +11,12 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 
 class MainActivity : FlutterActivity() {
+    /// Resposta pendente do pedido de permissão: sai quando a pessoa volta da tela do Android.
+    private var aguardandoPermissao: MethodChannel.Result? = null
+
+    private fun podeInstalar() =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vida_ministerio/atualizacao")
@@ -18,18 +24,28 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     // Pasta onde o APK baixado é gravado (a mesma do FileProvider).
                     "pasta" -> result.success(cacheDir.absolutePath)
-                    // Abre o instalador do Android com o APK baixado. Retorna false se antes
-                    // é preciso permitir "instalar apps desconhecidos" (abre essa tela).
-                    "instalarApk" -> {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                            !packageManager.canRequestPackageInstalls()
-                        ) {
-                            startActivity(
+                    // Se o app já pode instalar apps (permissão "instalar apps desconhecidos").
+                    "podeInstalar" -> result.success(podeInstalar())
+                    // Abre a tela da permissão e responde, quando a pessoa volta, se ela foi dada.
+                    "pedirPermissao" -> {
+                        if (podeInstalar()) {
+                            result.success(true)
+                        } else {
+                            aguardandoPermissao?.success(false)
+                            aguardandoPermissao = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(
                                 Intent(
                                     Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:$packageName")
-                                )
+                                ),
+                                PEDIDO_PERMISSAO
                             )
+                        }
+                    }
+                    // Abre o instalador do Android com o APK baixado. False se falta a permissão.
+                    "instalarApk" -> {
+                        if (!podeInstalar()) {
                             result.success(false)
                         } else {
                             val arquivo = File(call.argument<String>("caminho")!!)
@@ -45,5 +61,18 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PEDIDO_PERMISSAO) {
+            aguardandoPermissao?.success(podeInstalar())
+            aguardandoPermissao = null
+        }
+    }
+
+    companion object {
+        private const val PEDIDO_PERMISSAO = 4701
     }
 }

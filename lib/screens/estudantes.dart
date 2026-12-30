@@ -1171,8 +1171,8 @@ class _ListasState extends State<_Listas> {
                               flex: 4,
                               child: prox == null
                                   ? Text(
-                                      'Sem partes marcadas no cadastro',
-                                      style: tt.bodySmall?.copyWith(color: cs.outline),
+                                      'Nenhuma parte marcada no cadastro: não entra na designação',
+                                      style: tt.bodySmall?.copyWith(color: cs.error, fontWeight: FontWeight.w500),
                                     )
                                   : Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,

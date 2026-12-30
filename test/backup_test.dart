@@ -154,26 +154,4 @@ void main() {
     await foto.restaurar();
     expect((await Db.designacoesDaSemana(semana)).where((d) => d['parte_id'] == primeira), isEmpty);
   });
-
-  test('ficando para trás: todos do grupo já tiveram parte depois dela e alguém repetiu', () {
-    final est = [
-      for (final n in ['Marcos', 'Elias', 'Rodolfo', 'Paulo']) comGrupo({'nome': n, 'ativo': 1}, 'irmao'),
-      comGrupo({'nome': 'Ana', 'ativo': 1}, 'irma'),
-    ];
-    const ev = Evento.new;
-    final h = {
-      'Marcos': [ev('2026-01-05', 'leitura'), ev('2026-03-02', 'leitura')],
-      'Elias': [ev('2026-01-12', 'leitura')],
-      'Rodolfo': [ev('2026-01-19', 'iniciando')],
-      'Paulo': [ev('2025-12-01', 'leitura'), ev('2026-02-02', 'oracao')],
-    };
-    final r = esquecidos(est, h);
-    expect(r.map((e) => e.nome), ['Paulo']);
-    expect(r.single.ultima, '2025-12-01');
-    expect(r.single.repetiram, ['Marcos']);
-
-    // Ninguém repetiu ainda: é só a vez dele, não há aviso.
-    h['Marcos']!.removeLast();
-    expect(esquecidos(est, h), isEmpty);
-  });
 }

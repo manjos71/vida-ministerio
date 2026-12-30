@@ -412,48 +412,6 @@ Map<String, Aguardando> aguardandoRodada(
   return r;
 }
 
-// ---------- Quem está ficando para trás ----------
-
-/// Pessoa que o grupo está deixando para trás: desde a última designação dela (ou desde sempre, se
-/// nunca teve), todos os outros do grupo já foram designados e alguns já repetiram.
-class Esquecido {
-  final String nome;
-  final String grupo;
-
-  /// Semana da última designação dela, ou null se nunca teve.
-  final String? ultima;
-
-  /// Quem do grupo já teve duas ou mais designações desde então.
-  final List<String> repetiram;
-  const Esquecido(this.nome, this.grupo, this.ultima, this.repetiram);
-}
-
-/// Confere cada grupo (anciãos, servos, irmãos, irmãs) entre os ativos. A oração não conta como parte.
-List<Esquecido> esquecidos(List<Map<String, Object?>> estudantes, Map<String, List<Evento>> historico) {
-  final grupos = <String, List<String>>{};
-  for (final e in estudantes) {
-    final g = e['grupo'] as String?;
-    if (e['ativo'] == 1 && g != null) grupos.putIfAbsent(g, () => []).add(e['nome'] as String);
-  }
-  List<String> partes(String nome) => [for (final ev in historico[nome] ?? const <Evento>[]) if (ev.chave != 'oracao') ev.data];
-  final r = <Esquecido>[];
-  for (final MapEntry(key: grupo, value: nomes) in grupos.entries) {
-    if (nomes.length < 2) continue;
-    for (final x in nomes) {
-      final datas = partes(x);
-      final ultima = datas.isEmpty ? null : datas.reduce((a, b) => a.compareTo(b) >= 0 ? a : b);
-      final depois = {
-        for (final o in nomes)
-          if (o != x) o: partes(o).where((d) => ultima == null || d.compareTo(ultima) > 0).length,
-      };
-      if (depois.values.every((n) => n >= 1) && depois.values.any((n) => n >= 2)) {
-        r.add(Esquecido(x, grupo, ultima, [for (final e in depois.entries) if (e.value >= 2) e.key]..sort()));
-      }
-    }
-  }
-  return r..sort((a, b) => a.grupo != b.grupo ? a.grupo.compareTo(b.grupo) : a.nome.compareTo(b.nome));
-}
-
 // ---------- Designação automática ----------
 
 /// Foto das designações de uma semana (presidente, orações, estudantes e ajudantes), para desfazer.

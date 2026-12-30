@@ -88,6 +88,11 @@ Future<Atualizacao?> buscarAtualizacao() async {
 Future<File> _baixar(Atualizacao a, void Function(double) progresso) async {
   final pasta = Platform.isAndroid ? await _canal.invokeMethod<String>('pasta') : Directory.systemTemp.path;
   final destino = File('$pasta${Platform.pathSeparator}${a.arquivo}');
+  // Já baixado inteiro antes (ex.: faltou a permissão na primeira vez): não baixa de novo.
+  if (a.tamanho > 0 && destino.existsSync() && destino.lengthSync() == a.tamanho) {
+    progresso(1);
+    return destino;
+  }
   final c = _cliente();
   try {
     final res = await (await c.getUrl(Uri.parse(a.url))).close();
@@ -112,9 +117,7 @@ Future<File> _baixar(Atualizacao a, void Function(double) progresso) async {
 Future<String?> _instalar(File f) async {
   if (Platform.isAndroid) {
     final ok = await _canal.invokeMethod<bool>('instalarApk', {'caminho': f.path});
-    return ok == true
-        ? null
-        : 'Permita que o Vida e Ministério instale apps (na tela que abriu) e toque em Atualizar de novo.';
+    return ok == true ? null : 'Falta permitir que o Vida e Ministério instale apps. Tente de novo.';
   }
   if (Platform.isWindows) {
     await Process.start(f.path, const [], mode: ProcessStartMode.detached);
@@ -159,6 +162,8 @@ Future<void> oferecerAtualizacao(BuildContext context, Atualizacao a) async {
     ),
   );
   if (atualizar != true || !context.mounted) return;
+  if (Platform.isAndroid && !await _permissaoAndroid(context)) return;
+  if (!context.mounted) return;
 
   final progresso = ValueNotifier<double?>(null);
   unawaited(mostrarDialogo<void>(
@@ -189,6 +194,37 @@ Future<void> oferecerAtualizacao(BuildContext context, Atualizacao a) async {
   if (!context.mounted) return;
   Navigator.of(context, rootNavigator: true).pop();
   if (msg != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+}
+
+/// No Android, instalar a versão nova pede a permissão "instalar apps desconhecidos". Pede antes de
+/// baixar e continua sozinho quando a pessoa volta da tela do Android com ela dada.
+Future<bool> _permissaoAndroid(BuildContext context) async {
+  if (await _canal.invokeMethod<bool>('podeInstalar') == true) return true;
+  if (!context.mounted) return false;
+  final seguir = await mostrarDialogo<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      icon: const Icon(Icons.admin_panel_settings_outlined),
+      title: const Text('Permitir a atualização'),
+      content: const SizedBox(
+        width: 520,
+        child: Text('Para instalar a versão nova, o Android pede uma permissão só uma vez.\n\n'
+            'Na tela que vai abrir, ligue "Permitir desta fonte" e volte (seta Voltar). '
+            'A atualização continua sozinha.'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Abrir a permissão')),
+      ],
+    ),
+  );
+  if (seguir != true) return false;
+  final ok = await _canal.invokeMethod<bool>('pedirPermissao') == true;
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Sem a permissão não dá para instalar. Tente de novo em Configurações → Verificar atualização.')));
+  }
+  return ok;
 }
 
 /// Ao abrir o app: procura versão nova e oferece. Sem internet, não diz nada.
